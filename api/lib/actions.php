@@ -80,22 +80,47 @@ function apply_prompt_override(array &$template, string $field, string $value): 
 
 // ── Login ────────────────────────────────────────────────────────────────────
 
+/**
+ * Vergleichsform eines Namens: ohne Rand-Leerzeichen, ohne doppelte Leerzeichen,
+ * klein geschrieben. So führt «lea beispiel» nicht zu einem zweiten Datensatz.
+ * mb_strtolower statt SQL – SQLites NOCASE kennt nur ASCII und würde Ä/ä trennen.
+ */
+function name_key(string $name): string {
+    return mb_strtolower(trim(preg_replace('/\s+/u', ' ', $name)));
+}
+
 function action_login(PDO $pdo, array $data): array {
     require_fields($data, ['class_id', 'vorname', 'nachname']);
 
-    $stmt = $pdo->prepare('SELECT id FROM classes WHERE class_id = ?');
-    $stmt->execute([$data['class_id']]);
-    if (!$stmt->fetch()) throw new InvalidArgumentException('Klassen-ID nicht gefunden');
+    $vorname  = trim(preg_replace('/\s+/u', ' ', (string)$data['vorname']));
+    $nachname = trim(preg_replace('/\s+/u', ' ', (string)$data['nachname']));
+    if ($vorname === '' || $nachname === '') {
+        throw new InvalidArgumentException('Bitte Vor- und Nachnamen eingeben');
+    }
 
-    $stmt = $pdo->prepare(
-        'SELECT * FROM students WHERE class_id = ? AND vorname = ? AND nachname = ?'
-    );
-    $stmt->execute([$data['class_id'], $data['vorname'], $data['nachname']]);
-    $student = $stmt->fetch();
+    // Klassen-ID ohne Rücksicht auf Gross-/Kleinschreibung suchen, danach aber
+    // die gespeicherte Schreibweise verwenden (sie ist auch Ordnername für Logos)
+    $stmt = $pdo->prepare('SELECT class_id FROM classes WHERE class_id = ? COLLATE NOCASE');
+    $stmt->execute([trim((string)$data['class_id'])]);
+    $class_id = $stmt->fetchColumn();
+    if (!$class_id) throw new InvalidArgumentException('Klassen-ID nicht gefunden');
+
+    // Bestehende Lernende über die Vergleichsform des Namens finden
+    $stmt = $pdo->prepare('SELECT * FROM students WHERE class_id = ?');
+    $stmt->execute([$class_id]);
+
+    $student = null;
+    foreach ($stmt->fetchAll() as $row) {
+        if (name_key($row['vorname']) === name_key($vorname)
+            && name_key($row['nachname']) === name_key($nachname)) {
+            $student = $row;
+            break;
+        }
+    }
 
     if (!$student) {
         $stmt = $pdo->prepare('INSERT INTO students (class_id, vorname, nachname) VALUES (?, ?, ?)');
-        $stmt->execute([$data['class_id'], $data['vorname'], $data['nachname']]);
+        $stmt->execute([$class_id, $vorname, $nachname]);
         $student_id = (int)$pdo->lastInsertId();
     } else {
         $student_id = (int)$student['id'];
@@ -301,13 +326,15 @@ function action_send_mail(PDO $pdo, array $data): array {
     $pdo->prepare('INSERT INTO messages (thread_id, sender, body) VALUES (?, "student", ?)')->execute([$tid, $data['body']]);
     $pdo->prepare("UPDATE threads SET last_message_at=datetime('now') WHERE id=?")->execute([$tid]);
 
+    $ai_error = '';
     try {
         maybe_generate_ai_response($pdo, $thread, $student);
-    } catch (Exception $e) {
+    } catch (Throwable $e) {
         error_log('AI-Fehler Thread ' . $tid . ': ' . $e->getMessage());
+        $ai_error = ai_error_message($e);
     }
 
-    return ['success' => true, 'thread_id' => $tid];
+    return ['success' => true, 'thread_id' => $tid, 'ai_error' => $ai_error];
 }
 
 function send_mail_new_thread(PDO $pdo, array $student, array $data): array {
@@ -330,7 +357,8 @@ function send_mail_new_thread(PDO $pdo, array $student, array $data): array {
     )->execute([$tid, $data['body']]);
 
     // Posten 4 + 9: statische Erstantwort (kein KI-Call)
-    $reply = generate_static_response($persona_id, $posten_nr, $student);
+    $ai_error = '';
+    $reply    = generate_static_response($persona_id, $posten_nr, $student);
     if ($reply) {
         $pdo->prepare(
             'INSERT INTO messages (thread_id, sender, body, is_ai_generated) VALUES (?, ?, ?, 0)'
@@ -343,23 +371,18 @@ function send_mail_new_thread(PDO $pdo, array $student, array $data): array {
         $thread = $stmt->fetch();
         try {
             maybe_generate_ai_response($pdo, $thread, $student);
-        } catch (Exception $e) {
+        } catch (Throwable $e) {
             error_log('AI-Fehler neuer Thread ' . $tid . ': ' . $e->getMessage());
+            $ai_error = ai_error_message($e);
         }
     }
 
-    return ['success' => true, 'thread_id' => $tid];
+    return ['success' => true, 'thread_id' => $tid, 'ai_error' => $ai_error];
 }
 
 // ── KI-Antwort generieren ────────────────────────────────────────────────────
 
 function maybe_generate_ai_response(PDO $pdo, array $thread, array $student): void {
-    // API-Key aus Klasse laden
-    $stmt = $pdo->prepare('SELECT gemini_api_key FROM classes WHERE class_id=?');
-    $stmt->execute([$student['class_id']]);
-    $api_key = $stmt->fetchColumn();
-    if (!$api_key) return;
-
     // Thread-Template finden (inkl. Anpassungen der Lehrperson)
     $data = load_mailthreads($pdo, $student['class_id']);
     $tpl  = find_thread_template($data['threads'], (int)$thread['posten_nr'], $thread['persona_id']);
@@ -394,6 +417,12 @@ function maybe_generate_ai_response(PDO $pdo, array $thread, array $student): vo
     }
 
     if (!$system_prompt) return;
+
+    // Ab hier ist eine KI-Antwort fällig – jetzt muss ein Key vorhanden sein
+    $stmt = $pdo->prepare('SELECT gemini_api_key FROM classes WHERE class_id=?');
+    $stmt->execute([$student['class_id']]);
+    $api_key = $stmt->fetchColumn();
+    if (!$api_key) throw new RuntimeException('NO_API_KEY');
 
     // Gesprächs-History aufbauen
     $history = build_history($pdo, (int)$thread['id']);
@@ -446,6 +475,19 @@ function maybe_generate_ai_response(PDO $pdo, array $thread, array $student): vo
     if ($satisfied || $is_last_round) {
         $pdo->prepare('UPDATE threads SET status="closed" WHERE id=?')->execute([$thread['id']]);
     }
+}
+
+/**
+ * Übersetzt einen KI-Fehler in einen Satz, der den Lernenden weiterhilft.
+ * Die technischen Details stehen im Server-Log, nicht im Postfach.
+ */
+function ai_error_message(Throwable $e): string {
+    if ($e->getMessage() === 'NO_API_KEY') {
+        return 'Für diese Klasse ist kein KI-Zugang hinterlegt – bitte melden Sie sich bei Ihrer Lehrperson. '
+             . 'Ihre Mail wurde gespeichert.';
+    }
+    return 'Die Antwort konnte gerade nicht erzeugt werden. Ihre Mail wurde gespeichert – '
+         . 'versuchen Sie es in einem Moment nochmals oder melden Sie sich bei Ihrer Lehrperson.';
 }
 
 function find_thread_template(array $templates, int $posten_nr, string $persona_id): ?array {
@@ -507,8 +549,10 @@ function parse_offer(string $text, array $eval_logic): string {
     $lines = [];
 
     // Preis extrahieren (CHF 1'500, CHF 1500, Fr. 1500, 1500 CHF)
+    // Tausendertrennung mit geradem Apostroph (1'800) und mit typografischem (1’800),
+    // den Textverarbeitungen automatisch einsetzen
     $price = null;
-    if (preg_match('/(?:CHF|Fr\.?)\s*([\d\'\'.,]+)|(\b[\d\'\'.,]+)\s*(?:CHF|Fr\.?)/u', $text, $m)) {
+    if (preg_match('/(?:CHF|Fr\.?)\s*([\d\'’.,]+)|(\b[\d\'’.,]+)\s*(?:CHF|Fr\.?)/u', $text, $m)) {
         $raw   = $m[1] ?: $m[2];
         $price = (float)str_replace(["\u{2019}", "'", "'", ' '], ['', '', '', ''], str_replace(',', '.', $raw));
     }

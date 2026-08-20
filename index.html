@@ -677,6 +677,15 @@
             <div x-show="aiThinking" class="text-center text-sm text-gray-400 italic py-2 animate-pulse">
               Antwort wird generiert…
             </div>
+
+            <!-- Störungshinweis (z. B. KI nicht erreichbar) -->
+            <div x-show="err" class="flex items-start gap-2 text-sm text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 my-2">
+              <svg class="w-4 h-4 mt-0.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                <path fill-rule="evenodd" d="M8.257 3.1c.765-1.36 2.721-1.36 3.486 0l5.58 9.92c.75 1.334-.213 2.98-1.742 2.98H4.42c-1.53 0-2.493-1.646-1.743-2.98l5.58-9.92zM11 13a1 1 0 11-2 0 1 1 0 012 0zm-1-8a1 1 0 00-1 1v3a1 1 0 002 0V6a1 1 0 00-1-1z" clip-rule="evenodd"/>
+              </svg>
+              <span class="flex-1" x-text="err"></span>
+              <button @click="err = ''" class="text-amber-500 hover:text-amber-700 shrink-0" title="Ausblenden">&times;</button>
+            </div>
           </div>
 
           <!-- Antwort-Bereich (Mail-Compose-Style) -->
@@ -1271,6 +1280,7 @@ document.addEventListener('alpine:init', () => {
       this.selectedThreadId = id;
       this.expandedMsgs = {};     // Beim Thread-Wechsel State zurücksetzen
       this.composeExpanded = false;
+      this.err = '';              // Störungshinweis gehört zum vorherigen Thread
       this.$nextTick(() => {
         if (this.$refs.replyEditor) this.$refs.replyEditor.innerHTML = '';
         const el = this.$refs.msgArea;
@@ -1308,9 +1318,10 @@ document.addEventListener('alpine:init', () => {
 
       this.sending = true; this.aiThinking = true; this.err = '';
       try {
-        await this.api('send-mail', {
+        const r = await this.api('send-mail', {
           token: this.token, thread_id: this.selectedThreadId, body: text,
         });
+        if (r.ai_error) this.err = r.ai_error;
         if (editor) editor.innerHTML = '';
         await this.ladeMails();
         this.$nextTick(() => { const el = this.$refs.msgArea; if (el) el.scrollTop = el.scrollHeight; });
@@ -1336,6 +1347,7 @@ document.addEventListener('alpine:init', () => {
           subject: this.composeSubject,
           body: text,
         });
+        if (r.ai_error) this.err = r.ai_error;
         if (editor) editor.innerHTML = '';
         await this.ladeMails();
         this.showAdressbuch = false; this.composeTo = null; this.composeSubject = '';

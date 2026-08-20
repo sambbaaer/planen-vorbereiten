@@ -45,7 +45,7 @@ Beim Anlegen einer Klasse werden festgelegt:
 | Klassen-ID | Erhalten die Lernenden zum Anmelden, z. B. `BBZB-MT-2026A`. 3–32 Zeichen (Buchstaben, Ziffern, `.`, `-`, `_`) |
 | Name der Lehrperson | Erscheint in der Klassenansicht |
 | Passwort | Für die Klassenansicht (`teacher-view`), mindestens 8 Zeichen |
-| Gemini-API-Key | Pro Klasse. Ohne Key antworten die KI-Figuren nicht |
+| Gemini-API-Key | Pro Klasse. Ohne Key erhalten die Lernenden beim Absenden einen Hinweis, dass kein KI-Zugang hinterlegt ist |
 
 Der API-Key wird nie an den Browser zurückgegeben. Beim Bearbeiten bleibt das Feld
 leer: leer speichern entfernt den Key, ein neuer Wert ersetzt ihn.
