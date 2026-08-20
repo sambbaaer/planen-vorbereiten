@@ -204,12 +204,14 @@ function action_get_mails(PDO $pdo, array $data): array {
 
     $stmt = $pdo->prepare('SELECT * FROM posten_status WHERE student_id=?');
     $stmt->execute([$student['id']]);
+    $posten_status = $stmt->fetchAll();
 
     return [
         'threads'          => $threads,
-        'posten_status'    => $stmt->fetchAll(),
+        'posten_status'    => $posten_status,
         'student'          => $student,
         'persona_statuses' => compute_persona_statuses($pdo, (int)$student['id']),
+        'pkr'              => load_pkr($pdo, (int)$student['id']),
     ];
 }
 
@@ -553,6 +555,52 @@ function generate_static_response(string $persona_id, int $posten_nr, array $stu
     }
 
     return null;
+}
+
+// ── Platzkostenrechnung ──────────────────────────────────────────────────────
+
+/**
+ * Liefert den gespeicherten PKR-Datensatz oder null.
+ * eingaben wird als Objekt zurückgegeben, damit der Browser nicht doppelt parsen muss.
+ */
+function load_pkr(PDO $pdo, int $student_id): ?array {
+    $stmt = $pdo->prepare('SELECT * FROM pkr WHERE student_id=?');
+    $stmt->execute([$student_id]);
+    $row = $stmt->fetch();
+    if (!$row) return null;
+
+    $row['eingaben'] = json_decode($row['eingaben'], true) ?: [];
+    return $row;
+}
+
+function action_save_pkr(PDO $pdo, array $data): array {
+    $student = auth_student($pdo, $data);
+
+    if (!isset($data['eingaben']) || !is_array($data['eingaben'])) {
+        throw new InvalidArgumentException('Pflichtfeld fehlt: eingaben');
+    }
+    $eingaben = json_encode($data['eingaben'], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+    $db3      = round((float)($data['stundensatz_db3']  ?? 0), 2);
+    $voll     = round((float)($data['stundensatz_voll'] ?? 0), 2);
+
+    // Kein ON CONFLICT: läuft so auch auf älteren SQLite-Versionen im Shared-Hosting.
+    $stmt = $pdo->prepare('SELECT id FROM pkr WHERE student_id=?');
+    $stmt->execute([$student['id']]);
+
+    if ($stmt->fetch()) {
+        $pdo->prepare(
+            'UPDATE pkr SET eingaben=?, stundensatz_db3=?, stundensatz_voll=?,
+                            updated_at=datetime(\'now\')
+             WHERE student_id=?'
+        )->execute([$eingaben, $db3, $voll, $student['id']]);
+    } else {
+        $pdo->prepare(
+            'INSERT INTO pkr (student_id, eingaben, stundensatz_db3, stundensatz_voll)
+             VALUES (?, ?, ?, ?)'
+        )->execute([$student['id'], $eingaben, $db3, $voll]);
+    }
+
+    return ['success' => true, 'pkr' => load_pkr($pdo, (int)$student['id'])];
 }
 
 // ── Posten starten ───────────────────────────────────────────────────────────
