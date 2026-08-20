@@ -73,7 +73,9 @@ function init_schema(PDO $pdo): void {
             status           TEXT    NOT NULL DEFAULT 'open',
             created_at       TEXT    NOT NULL DEFAULT (datetime('now')),
             last_message_at  TEXT    NOT NULL DEFAULT (datetime('now')),
-            sabine_satisfied INTEGER NOT NULL DEFAULT 0
+            sabine_satisfied INTEGER NOT NULL DEFAULT 0,
+            -- Bei einer Weiterleitung: aus welchem Mailverlauf sie entstanden ist
+            source_thread_id INTEGER NOT NULL DEFAULT 0
         );
         CREATE TABLE IF NOT EXISTS messages (
             id              INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -82,7 +84,10 @@ function init_schema(PDO $pdo): void {
             body            TEXT    NOT NULL,
             sent_at         TEXT    NOT NULL DEFAULT (datetime('now')),
             is_ai_generated INTEGER NOT NULL DEFAULT 0,
-            escalation_note TEXT    NOT NULL DEFAULT ''
+            escalation_note TEXT    NOT NULL DEFAULT '',
+            -- Zustellzeitpunkt: Antworten treffen bewusst verzögert ein.
+            -- Leer = sofort sichtbar (gilt auch für Altbestände).
+            visible_at      TEXT    NOT NULL DEFAULT ''
         );
         CREATE TABLE IF NOT EXISTS posten_status (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -92,5 +97,76 @@ function init_schema(PDO $pdo): void {
             started_at TEXT    NOT NULL DEFAULT (datetime('now')),
             UNIQUE(student_id, posten_nr)
         );
+        -- Backend der Lehrperson: globale Einstellungen (u. a. Admin-Passwort-Hash)
+        CREATE TABLE IF NOT EXISTS settings (
+            key        TEXT PRIMARY KEY,
+            value      TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        -- Angemeldete Lehrpersonen im Backend
+        CREATE TABLE IF NOT EXISTS admin_sessions (
+            token      TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        -- Pro Klasse anpassbare Prompts/Starttexte der Posten.
+        -- Fehlt ein Eintrag, gilt der Standard aus content/mailthreads.json.
+        CREATE TABLE IF NOT EXISTS class_prompts (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            class_id   TEXT NOT NULL REFERENCES classes(class_id),
+            thread_key TEXT NOT NULL,
+            field      TEXT NOT NULL,
+            value      TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(class_id, thread_key, field)
+        );
     SQL);
+
+    // Bestehende Datenbanken nachziehen (CREATE TABLE IF NOT EXISTS ergänzt keine Spalten)
+    ensure_column($pdo, 'messages', 'visible_at',       "TEXT NOT NULL DEFAULT ''");
+    ensure_column($pdo, 'threads',  'source_thread_id', 'INTEGER NOT NULL DEFAULT 0');
+}
+
+/** Ergänzt eine Spalte, falls sie in einer älteren Datenbank noch fehlt. */
+function ensure_column(PDO $pdo, string $table, string $column, string $definition): void {
+    foreach ($pdo->query("PRAGMA table_info({$table})") as $col) {
+        if ($col['name'] === $column) return;
+    }
+    $pdo->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+}
+
+// ── Einstellungen (key/value) ───────────────────────────────────────────────
+
+function setting_get(PDO $pdo, string $key): string {
+    $stmt = $pdo->prepare('SELECT value FROM settings WHERE key = ?');
+    $stmt->execute([$key]);
+    return (string)($stmt->fetchColumn() ?: '');
+}
+
+function setting_set(PDO $pdo, string $key, string $value): void {
+    $pdo->prepare(
+        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+    )->execute([$key, $value]);
+}
+
+// ── Zustellverzögerung ──────────────────────────────────────────────────────
+
+if (!defined('REPLY_DELAY_MIN_DEFAULT')) define('REPLY_DELAY_MIN_DEFAULT', 20);
+if (!defined('REPLY_DELAY_MAX_DEFAULT')) define('REPLY_DELAY_MAX_DEFAULT', 60);
+
+function reply_delay_range(PDO $pdo): array {
+    $min = (int)(setting_get($pdo, 'reply_delay_min_seconds') ?: REPLY_DELAY_MIN_DEFAULT);
+    $max = (int)(setting_get($pdo, 'reply_delay_max_seconds') ?: REPLY_DELAY_MAX_DEFAULT);
+    if ($min < 0)    $min = 0;
+    if ($max < $min) $max = $min;
+    return [$min, $max];
+}
+
+/**
+ * SQLite-Modifikator für den Zustellzeitpunkt einer Antwort, z. B. "+43 seconds".
+ * Damit bleibt die Rechnung in der Zeitzone der Datenbank (UTC).
+ */
+function reply_delay_modifier(PDO $pdo): string {
+    [$min, $max] = reply_delay_range($pdo);
+    return '+' . random_int($min, $max) . ' seconds';
 }
