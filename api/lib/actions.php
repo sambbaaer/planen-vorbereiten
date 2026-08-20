@@ -44,19 +44,38 @@ function load_json(string $filename): array {
     return json_decode(file_get_contents($path), true, 512, JSON_THROW_ON_ERROR);
 }
 
-// ── Admin: Klasse anlegen ────────────────────────────────────────────────────
+/**
+ * Mail-Vorlagen einer Klasse: Standard aus content/mailthreads.json,
+ * überschrieben mit den im Backend gesetzten Anpassungen der Lehrperson.
+ */
+function load_mailthreads(PDO $pdo, string $class_id): array {
+    $data = load_json('mailthreads.json');
 
-function action_admin_create_class(PDO $pdo, array $data): array {
-    require_fields($data, ['class_id', 'teacher_name', 'teacher_password']);
-    $hash = password_hash($data['teacher_password'], PASSWORD_DEFAULT);
-    $key  = trim($data['gemini_api_key'] ?? '');
+    $stmt = $pdo->prepare('SELECT thread_key, field, value FROM class_prompts WHERE class_id = ?');
+    $stmt->execute([$class_id]);
 
-    $stmt = $pdo->prepare(
-        'INSERT INTO classes (class_id, gemini_api_key, teacher_name, teacher_password_hash)
-         VALUES (?, ?, ?, ?)'
-    );
-    $stmt->execute([$data['class_id'], $key, $data['teacher_name'], $hash]);
-    return ['success' => true, 'class_id' => $data['class_id']];
+    foreach ($stmt->fetchAll() as $row) {
+        if (!isset($data['threads'][$row['thread_key']])) continue;
+        apply_prompt_override($data['threads'][$row['thread_key']], $row['field'], $row['value']);
+    }
+
+    return $data;
+}
+
+/** Setzt einen Wert über einen Pfad wie "subject" oder "variants.0.initial_body". */
+function apply_prompt_override(array &$template, string $field, string $value): void {
+    $path   = explode('.', $field);
+    $target = &$template;
+
+    foreach ($path as $i => $segment) {
+        $segment = ctype_digit($segment) ? (int)$segment : $segment;
+        if ($i === count($path) - 1) {
+            $target[$segment] = $segment === 'max_rounds' ? (int)$value : $value;
+            return;
+        }
+        if (!isset($target[$segment]) || !is_array($target[$segment])) return; // unbekannter Pfad
+        $target = &$target[$segment];
+    }
 }
 
 // ── Login ────────────────────────────────────────────────────────────────────
@@ -137,7 +156,7 @@ function action_setup(PDO $pdo, array $data): array {
 }
 
 function create_welcome_mail(PDO $pdo, array $student): void {
-    $data    = load_json('mailthreads.json');
+    $data    = load_mailthreads($pdo, $student['class_id']);
     $tpl     = $data['threads']['posten_1_begruessung'];
     $subject = fill_placeholders($tpl['subject'], $student);
     $body    = fill_placeholders($tpl['initial_body'], $student);
@@ -341,8 +360,8 @@ function maybe_generate_ai_response(PDO $pdo, array $thread, array $student): vo
     $api_key = $stmt->fetchColumn();
     if (!$api_key) return;
 
-    // Thread-Template finden
-    $data = load_json('mailthreads.json');
+    // Thread-Template finden (inkl. Anpassungen der Lehrperson)
+    $data = load_mailthreads($pdo, $student['class_id']);
     $tpl  = find_thread_template($data['threads'], (int)$thread['posten_nr'], $thread['persona_id']);
     if (!$tpl) return;
 
@@ -575,7 +594,7 @@ function action_start_posten(PDO $pdo, array $data): array {
 }
 
 function create_auto_threads(PDO $pdo, array $student, int $posten_nr): array {
-    $data    = load_json('mailthreads.json');
+    $data    = load_mailthreads($pdo, $student['class_id']);
     $created = [];
     foreach ($data['threads'] as $tpl) {
         if (($tpl['posten_nr'] ?? 0) !== $posten_nr) continue;

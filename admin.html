@@ -1,0 +1,665 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex, nofollow">
+  <title>Werkstatt-Mailbox – Backend</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .field-textarea { min-height: 90px; line-height: 1.5; }
+    .ph-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  </style>
+</head>
+<body class="bg-slate-100 text-gray-900 antialiased" x-data="admin" x-cloak>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     ANMELDUNG / ERSTEINRICHTUNG
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="view === 'setup' || view === 'login'" class="min-h-screen flex items-center justify-center p-6">
+  <div class="w-full max-w-md bg-white rounded-xl shadow-sm border border-slate-200 p-8">
+
+    <div class="mb-6">
+      <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Werkstatt-Mailbox</p>
+      <h1 class="text-2xl font-semibold mt-1" x-text="view === 'setup' ? 'Backend einrichten' : 'Backend-Anmeldung'"></h1>
+    </div>
+
+    <!-- Ersteinrichtung -->
+    <template x-if="view === 'setup'">
+      <div>
+        <p class="text-sm text-slate-600 mb-5">
+          Dieses Backend ist noch nicht eingerichtet. Legen Sie jetzt ein Passwort fest –
+          damit verwalten Sie Klassen-IDs und die Aufgabentexte.
+          <span class="font-medium text-slate-800">Bitte gleich nach dem Hochladen erledigen</span>,
+          sonst könnte jemand anderes das Passwort setzen.
+        </p>
+        <form @submit.prevent="setupBackend()" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">Neues Backend-Passwort</label>
+            <input type="password" x-model="form.password" autocomplete="new-password" required
+                   class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <p class="text-xs text-slate-500 mt-1">Mindestens 8 Zeichen.</p>
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">Passwort wiederholen</label>
+            <input type="password" x-model="form.password2" autocomplete="new-password" required
+                   class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          </div>
+          <button type="submit" :disabled="loading"
+                  class="w-full bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-medium rounded-lg py-2.5">
+            Backend einrichten
+          </button>
+        </form>
+      </div>
+    </template>
+
+    <!-- Anmeldung -->
+    <template x-if="view === 'login'">
+      <form @submit.prevent="login()" class="space-y-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Backend-Passwort</label>
+          <input type="password" x-model="form.password" autocomplete="current-password" required
+                 class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+        <button type="submit" :disabled="loading"
+                class="w-full bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-medium rounded-lg py-2.5">
+          Anmelden
+        </button>
+      </form>
+    </template>
+
+    <p x-show="err" x-text="err" class="mt-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2"></p>
+    <p class="mt-6 text-xs text-slate-400">
+      <a href="index.html" class="hover:text-slate-600 underline">Zur Lernenden-Ansicht</a>
+    </p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     BACKEND
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="view === 'app'" class="min-h-screen">
+
+  <header class="bg-white border-b border-slate-200 sticky top-0 z-20">
+    <div class="max-w-6xl mx-auto px-6 py-3 flex items-center gap-6">
+      <div>
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Werkstatt-Mailbox</p>
+        <h1 class="text-lg font-semibold leading-tight">Backend</h1>
+      </div>
+      <nav class="flex gap-1 ml-4">
+        <button @click="tab = 'klassen'"
+                :class="tab === 'klassen' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'"
+                class="px-3 py-1.5 rounded-lg text-sm font-medium">Klassen</button>
+        <button @click="tab = 'prompts'; ladePromptsWennNoetig()"
+                :class="tab === 'prompts' ? 'bg-blue-50 text-blue-700' : 'text-slate-600 hover:bg-slate-100'"
+                class="px-3 py-1.5 rounded-lg text-sm font-medium">Aufgaben &amp; Prompts</button>
+      </nav>
+      <div class="ml-auto flex items-center gap-2">
+        <button @click="showPasswort = true" class="text-sm text-slate-500 hover:text-slate-800">Passwort</button>
+        <span class="text-slate-300">·</span>
+        <button @click="logout()" class="text-sm text-slate-500 hover:text-slate-800">Abmelden</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Meldungen -->
+  <div class="max-w-6xl mx-auto px-6">
+    <p x-show="err" x-text="err" @click="err = ''"
+       class="mt-4 text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 cursor-pointer"></p>
+    <p x-show="msg" x-text="msg" @click="msg = ''"
+       class="mt-4 text-sm text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-lg px-3 py-2 cursor-pointer"></p>
+  </div>
+
+  <!-- ── TAB: KLASSEN ──────────────────────────────────────────────────── -->
+  <main x-show="tab === 'klassen'" class="max-w-6xl mx-auto px-6 py-6 space-y-6">
+
+    <section class="bg-white rounded-xl border border-slate-200 p-6">
+      <h2 class="font-semibold mb-1">Neue Klasse anlegen</h2>
+      <p class="text-sm text-slate-600 mb-5">
+        Die Klassen-ID geben Sie den Lernenden zum Anmelden weiter. Empfohlenes Muster:
+        <code class="bg-slate-100 px-1.5 py-0.5 rounded">BBZB-MT-2026A</code>
+      </p>
+
+      <form @submit.prevent="klasseAnlegen()" class="grid md:grid-cols-2 gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Klassen-ID</label>
+          <div class="flex gap-2">
+            <input x-model="neueKlasse.class_id" required placeholder="BBZB-MT-2026A"
+                   class="flex-1 border border-slate-300 rounded-lg px-3 py-2 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <button type="button" @click="neueKlasse.class_id = idVorschlag()"
+                    class="px-3 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 whitespace-nowrap">Vorschlag</button>
+          </div>
+          <p class="text-xs text-slate-500 mt-1">3–32 Zeichen: Buchstaben, Ziffern, Punkt, Bindestrich, Unterstrich.</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">Name der Lehrperson</label>
+          <input x-model="neueKlasse.teacher_name" required
+                 class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">Passwort für die Klassenansicht</label>
+          <input type="text" x-model="neueKlasse.teacher_password" required
+                 class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <p class="text-xs text-slate-500 mt-1">Mind. 8 Zeichen. Damit sehen Sie später den Stand der Lernenden.</p>
+        </div>
+
+        <div>
+          <label class="block text-sm font-medium mb-1">Gemini-API-Key <span class="font-normal text-slate-400">(optional)</span></label>
+          <input x-model="neueKlasse.gemini_api_key" placeholder="AIza…"
+                 class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <p class="text-xs text-slate-500 mt-1">Ohne Key antworten die KI-Figuren nicht.</p>
+        </div>
+
+        <div class="md:col-span-2">
+          <button type="submit" :disabled="loading"
+                  class="bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-medium rounded-lg px-5 py-2.5">
+            Klasse erstellen
+          </button>
+        </div>
+      </form>
+    </section>
+
+    <section class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+      <div class="px-6 py-4 border-b border-slate-200 flex items-center">
+        <h2 class="font-semibold">Klassen</h2>
+        <span class="ml-2 text-sm text-slate-400" x-text="'(' + klassen.length + ')'"></span>
+        <button @click="ladeKlassen()" class="ml-auto text-sm text-slate-500 hover:text-slate-800">Aktualisieren</button>
+      </div>
+
+      <p x-show="!klassen.length" class="px-6 py-8 text-sm text-slate-500 text-center">
+        Noch keine Klasse angelegt.
+      </p>
+
+      <table x-show="klassen.length" class="w-full text-sm">
+        <thead class="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
+          <tr>
+            <th class="text-left font-medium px-6 py-2">Klassen-ID</th>
+            <th class="text-left font-medium px-4 py-2">Lehrperson</th>
+            <th class="text-left font-medium px-4 py-2">Lernende</th>
+            <th class="text-left font-medium px-4 py-2">API-Key</th>
+            <th class="text-left font-medium px-4 py-2">Angepasste Posten</th>
+            <th class="px-6 py-2"></th>
+          </tr>
+        </thead>
+        <tbody class="divide-y divide-slate-100">
+          <template x-for="k in klassen" :key="k.class_id">
+            <tr>
+              <td class="px-6 py-3 font-mono font-medium" x-text="k.class_id"></td>
+              <td class="px-4 py-3" x-text="k.teacher_name"></td>
+              <td class="px-4 py-3" x-text="k.student_count"></td>
+              <td class="px-4 py-3">
+                <span x-show="k.has_api_key" class="text-emerald-600">hinterlegt</span>
+                <span x-show="!k.has_api_key" class="text-amber-600">fehlt</span>
+              </td>
+              <td class="px-4 py-3">
+                <span x-text="k.customized_posten || '–'"></span>
+              </td>
+              <td class="px-6 py-3 text-right whitespace-nowrap">
+                <button @click="oeffnePrompts(k.class_id)" class="text-blue-700 hover:underline">Aufgaben</button>
+                <span class="text-slate-300 mx-2">·</span>
+                <button @click="bearbeiteKlasse(k)" class="text-slate-600 hover:underline">Bearbeiten</button>
+                <span class="text-slate-300 mx-2">·</span>
+                <button @click="loeschKlasse = k.class_id; loeschBestaetigung = ''" class="text-red-600 hover:underline">Löschen</button>
+              </td>
+            </tr>
+          </template>
+        </tbody>
+      </table>
+    </section>
+  </main>
+
+  <!-- ── TAB: AUFGABEN & PROMPTS ───────────────────────────────────────── -->
+  <main x-show="tab === 'prompts'" class="max-w-6xl mx-auto px-6 py-6 space-y-5">
+
+    <section class="bg-white rounded-xl border border-slate-200 p-5 flex flex-wrap items-end gap-4">
+      <div>
+        <label class="block text-sm font-medium mb-1">Klasse</label>
+        <select x-model="promptKlasse" @change="ladePrompts()"
+                class="border border-slate-300 rounded-lg px-3 py-2 font-mono focus:outline-none focus:ring-2 focus:ring-blue-500">
+          <option value="">– wählen –</option>
+          <template x-for="k in klassen" :key="k.class_id">
+            <option :value="k.class_id" x-text="k.class_id"></option>
+          </template>
+        </select>
+      </div>
+
+      <p class="text-sm text-slate-600 flex-1 min-w-[16rem]">
+        Änderungen gelten nur für die gewählte Klasse. Bereits verschickte Mails bleiben unverändert –
+        neue Texte erscheinen, sobald eine lernende Person den Posten startet.
+      </p>
+
+      <div x-show="promptKlasse && klassen.length > 1">
+        <label class="block text-sm font-medium mb-1">Von anderer Klasse übernehmen</label>
+        <div class="flex gap-2">
+          <select x-model="kopierVon" class="border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono">
+            <option value="">– Klasse –</option>
+            <template x-for="k in klassen.filter(k => k.class_id !== promptKlasse)" :key="k.class_id">
+              <option :value="k.class_id" x-text="k.class_id"></option>
+            </template>
+          </select>
+          <button @click="promptsKopieren()" :disabled="!kopierVon || loading"
+                  class="px-3 py-2 text-sm border border-slate-300 rounded-lg hover:bg-slate-50 disabled:opacity-40">Übernehmen</button>
+        </div>
+      </div>
+    </section>
+
+    <p x-show="!promptKlasse" class="text-sm text-slate-500 bg-white border border-slate-200 rounded-xl px-6 py-8 text-center">
+      Bitte oben eine Klasse wählen.
+    </p>
+
+    <!-- Posten-Liste -->
+    <template x-for="p in posten" :key="p.thread_key">
+      <section class="bg-white rounded-xl border border-slate-200 overflow-hidden">
+
+        <button @click="offen[p.thread_key] = !offen[p.thread_key]"
+                class="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
+          <span class="w-14 shrink-0 text-xs font-semibold text-slate-500 bg-slate-100 rounded px-2 py-1 text-center"
+                x-text="'Posten ' + p.posten_nr"></span>
+          <span class="font-medium" x-text="p.posten_title"></span>
+          <span class="text-sm text-slate-500 truncate" x-text="p.persona_label"></span>
+          <span x-show="p.customized"
+                class="text-xs font-medium text-amber-700 bg-amber-100 rounded px-2 py-0.5">angepasst</span>
+          <span x-show="!p.ki_required"
+                class="text-xs text-slate-500 bg-slate-100 rounded px-2 py-0.5">ohne KI</span>
+          <svg class="ml-auto w-4 h-4 text-slate-400 transition-transform shrink-0"
+               :class="offen[p.thread_key] && 'rotate-90'" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+          </svg>
+        </button>
+
+        <div x-show="offen[p.thread_key]" class="border-t border-slate-200 px-5 py-5 space-y-6">
+
+          <template x-for="(f, fi) in p.fields" :key="f.key">
+            <div>
+              <p x-show="f.group && (fi === 0 || p.fields[fi-1].group !== f.group)"
+                 class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2 pt-2 border-t border-slate-100"
+                 x-text="f.group"></p>
+
+              <div class="flex items-baseline gap-2 mb-1">
+                <label class="text-sm font-medium" x-text="f.label"></label>
+                <span x-show="f.value !== f.default"
+                      class="text-xs text-amber-700">abweichend vom Standard</span>
+                <button x-show="f.value !== f.default" @click="f.value = f.default"
+                        class="ml-auto text-xs text-slate-500 hover:text-slate-800 underline">Standard einsetzen</button>
+              </div>
+
+              <input x-show="f.type === 'text'" x-model="f.value" :maxlength="f.max"
+                     class="w-full border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+              <input x-show="f.type === 'number'" type="number" x-model.number="f.value" :min="f.min" :max="f.max"
+                     class="w-28 border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+              <template x-if="f.type === 'textarea'">
+                <div>
+                  <textarea x-model="f.value" :maxlength="f.max" rows="8"
+                            class="field-textarea w-full border border-slate-300 rounded-lg px-3 py-2 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-blue-500"></textarea>
+                  <div class="flex flex-wrap items-center gap-1.5 mt-1.5">
+                    <span class="text-xs text-slate-400 mr-1">Platzhalter einfügen:</span>
+                    <template x-for="ph in Object.keys(platzhalter)" :key="ph">
+                      <button type="button" @click="f.value += ph" :title="platzhalter[ph]"
+                              class="ph-chip text-xs bg-slate-100 hover:bg-slate-200 rounded px-1.5 py-0.5" x-text="ph"></button>
+                    </template>
+                    <span class="ml-auto text-xs text-slate-400"
+                          x-text="(f.value ? f.value.length : 0) + ' / ' + f.max"></span>
+                  </div>
+                </div>
+              </template>
+
+              <p class="text-xs text-slate-500 mt-1" x-text="f.help"></p>
+            </div>
+          </template>
+
+          <div class="flex flex-wrap items-center gap-3 pt-2 border-t border-slate-100">
+            <button @click="postenSpeichern(p)" :disabled="loading"
+                    class="bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-sm font-medium rounded-lg px-4 py-2">
+              Speichern
+            </button>
+            <button @click="vorschau(p)"
+                    class="text-sm border border-slate-300 rounded-lg px-4 py-2 hover:bg-slate-50">Vorschau</button>
+            <button x-show="p.customized" @click="postenZuruecksetzen(p)"
+                    class="ml-auto text-sm text-red-600 hover:underline">Ganzen Posten auf Standard zurücksetzen</button>
+          </div>
+        </div>
+      </section>
+    </template>
+  </main>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     DIALOGE
+═══════════════════════════════════════════════════════════════════════════ -->
+
+<!-- Klasse bearbeiten -->
+<div x-show="editKlasse" class="fixed inset-0 bg-black/40 flex items-center justify-center p-6 z-30" @click.self="editKlasse = null">
+  <div class="bg-white rounded-xl w-full max-w-md p-6">
+    <h3 class="font-semibold mb-4">Klasse <span class="font-mono" x-text="editKlasse?.class_id"></span></h3>
+    <form @submit.prevent="klasseSpeichern()" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium mb-1">Name der Lehrperson</label>
+        <input x-model="editForm.teacher_name" class="w-full border border-slate-300 rounded-lg px-3 py-2">
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Gemini-API-Key</label>
+        <input x-model="editForm.gemini_api_key" placeholder="leer lassen = Key entfernen"
+               class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-sm">
+        <p class="text-xs text-slate-500 mt-1">Aus Sicherheitsgründen wird ein bestehender Key nie angezeigt. Leer speichern entfernt ihn.</p>
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Neues Passwort für die Klassenansicht</label>
+        <input type="text" x-model="editForm.teacher_password" placeholder="leer lassen = unverändert"
+               class="w-full border border-slate-300 rounded-lg px-3 py-2">
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium rounded-lg px-4 py-2">Speichern</button>
+        <button type="button" @click="editKlasse = null" class="text-sm border border-slate-300 rounded-lg px-4 py-2 hover:bg-slate-50">Abbrechen</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Klasse löschen -->
+<div x-show="loeschKlasse" class="fixed inset-0 bg-black/40 flex items-center justify-center p-6 z-30" @click.self="loeschKlasse = ''">
+  <div class="bg-white rounded-xl w-full max-w-md p-6">
+    <h3 class="font-semibold text-red-700 mb-2">Klasse löschen</h3>
+    <p class="text-sm text-slate-600 mb-4">
+      Damit werden auch alle Lernenden, Mails und Aufgabenanpassungen dieser Klasse endgültig gelöscht.
+      Tippen Sie zur Bestätigung <span class="font-mono font-medium" x-text="loeschKlasse"></span> ein.
+    </p>
+    <input x-model="loeschBestaetigung" class="w-full border border-slate-300 rounded-lg px-3 py-2 font-mono mb-4">
+    <div class="flex gap-2">
+      <button @click="klasseLoeschen()" :disabled="loeschBestaetigung !== loeschKlasse"
+              class="bg-red-600 hover:bg-red-700 disabled:opacity-40 text-white text-sm font-medium rounded-lg px-4 py-2">
+        Endgültig löschen
+      </button>
+      <button @click="loeschKlasse = ''" class="text-sm border border-slate-300 rounded-lg px-4 py-2 hover:bg-slate-50">Abbrechen</button>
+    </div>
+  </div>
+</div>
+
+<!-- Passwort ändern -->
+<div x-show="showPasswort" class="fixed inset-0 bg-black/40 flex items-center justify-center p-6 z-30" @click.self="showPasswort = false">
+  <div class="bg-white rounded-xl w-full max-w-md p-6">
+    <h3 class="font-semibold mb-4">Backend-Passwort ändern</h3>
+    <form @submit.prevent="passwortAendern()" class="space-y-4">
+      <div>
+        <label class="block text-sm font-medium mb-1">Aktuelles Passwort</label>
+        <input type="password" x-model="pwForm.current" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+      </div>
+      <div>
+        <label class="block text-sm font-medium mb-1">Neues Passwort</label>
+        <input type="password" x-model="pwForm.next" required class="w-full border border-slate-300 rounded-lg px-3 py-2">
+      </div>
+      <div class="flex gap-2 pt-2">
+        <button type="submit" class="bg-blue-700 hover:bg-blue-800 text-white text-sm font-medium rounded-lg px-4 py-2">Ändern</button>
+        <button type="button" @click="showPasswort = false" class="text-sm border border-slate-300 rounded-lg px-4 py-2 hover:bg-slate-50">Abbrechen</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Vorschau -->
+<div x-show="vorschauPosten" class="fixed inset-0 bg-black/40 flex items-center justify-center p-6 z-30" @click.self="vorschauPosten = null">
+  <div class="bg-white rounded-xl w-full max-w-2xl max-h-[85vh] overflow-y-auto p-6">
+    <h3 class="font-semibold mb-1">Vorschau</h3>
+    <p class="text-xs text-slate-500 mb-5">Beispieldaten: Anna Muster, Muster Druck AG, Zug</p>
+    <template x-for="v in vorschauFelder" :key="v.label">
+      <div class="mb-5">
+        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-1" x-text="v.label"></p>
+        <p class="text-sm whitespace-pre-wrap bg-slate-50 border border-slate-200 rounded-lg p-3" x-text="v.text"></p>
+      </div>
+    </template>
+    <button @click="vorschauPosten = null" class="text-sm border border-slate-300 rounded-lg px-4 py-2 hover:bg-slate-50">Schliessen</button>
+  </div>
+</div>
+
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('admin', () => ({
+    API: 'api/api.php',
+
+    // ── Zustand ──────────────────────────────────────────────────────────
+    view: 'login',
+    tab: 'klassen',
+    token: localStorage.getItem('wm_admin_token') || '',
+    loading: false,
+    err: '',
+    msg: '',
+
+    form:   { password: '', password2: '' },
+    pwForm: { current: '', next: '' },
+    showPasswort: false,
+
+    klassen: [],
+    neueKlasse: { class_id: '', teacher_name: '', teacher_password: '', gemini_api_key: '' },
+    editKlasse: null,
+    editForm: { teacher_name: '', gemini_api_key: '', teacher_password: '' },
+    loeschKlasse: '',
+    loeschBestaetigung: '',
+
+    promptKlasse: '',
+    posten: [],
+    platzhalter: {},
+    offen: {},
+    kopierVon: '',
+    vorschauPosten: null,
+    vorschauFelder: [],
+
+    // ── Start ────────────────────────────────────────────────────────────
+    async init() {
+      try {
+        const status = await this.api('admin/status', {});
+        if (!status.configured) { this.view = 'setup'; return; }
+        if (this.token) {
+          await this.ladeKlassen();
+          this.view = 'app';
+        }
+      } catch (e) {
+        // Token abgelaufen → Anmeldung zeigen
+        this.token = '';
+        localStorage.removeItem('wm_admin_token');
+        this.err = '';
+      }
+    },
+
+    // ── API ──────────────────────────────────────────────────────────────
+    async api(action, payload = {}) {
+      const r = await fetch(this.API + '?action=' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ admin_token: this.token, ...payload }),
+      });
+      const d = await r.json().catch(() => ({ error: 'Server antwortet nicht im erwarteten Format' }));
+      if (!r.ok) throw new Error(d.error || 'Unbekannter Fehler');
+      return d;
+    },
+
+    async run(fn, erfolg = '') {
+      if (this.loading) return false;
+      this.loading = true; this.err = ''; this.msg = '';
+      try {
+        await fn();
+        if (erfolg) this.msg = erfolg;
+        return true;
+      } catch (e) {
+        this.err = e.message;
+        return false;
+      } finally {
+        this.loading = false;
+      }
+    },
+
+    // ── Anmeldung ────────────────────────────────────────────────────────
+    async setupBackend() {
+      if (this.form.password !== this.form.password2) {
+        this.err = 'Die beiden Passwörter stimmen nicht überein';
+        return;
+      }
+      await this.run(async () => {
+        const r = await this.api('admin/setup', { password: this.form.password });
+        this.setToken(r.admin_token);
+        await this.ladeKlassen();
+        this.view = 'app';
+        this.form = { password: '', password2: '' };
+      });
+    },
+
+    async login() {
+      await this.run(async () => {
+        const r = await this.api('admin/login', { password: this.form.password });
+        this.setToken(r.admin_token);
+        await this.ladeKlassen();
+        this.view = 'app';
+        this.form = { password: '', password2: '' };
+      });
+    },
+
+    setToken(t) {
+      this.token = t;
+      localStorage.setItem('wm_admin_token', t);
+    },
+
+    async logout() {
+      try { await this.api('admin/logout', {}); } catch (e) { /* egal */ }
+      localStorage.removeItem('wm_admin_token');
+      this.token = '';
+      this.view = 'login';
+      this.klassen = []; this.posten = []; this.promptKlasse = '';
+    },
+
+    async passwortAendern() {
+      const ok = await this.run(async () => {
+        await this.api('admin/change-password', {
+          current_password: this.pwForm.current,
+          new_password: this.pwForm.next,
+        });
+      }, 'Backend-Passwort geändert.');
+      if (ok) { this.showPasswort = false; this.pwForm = { current: '', next: '' }; }
+    },
+
+    // ── Klassen ──────────────────────────────────────────────────────────
+    async ladeKlassen() {
+      const r = await this.api('admin/classes', {});
+      this.klassen = r.classes;
+    },
+
+    idVorschlag() {
+      const jahr = new Date().getFullYear();
+      const belegt = this.klassen.map(k => k.class_id);
+      for (const b of 'ABCDEFGH') {
+        const id = `BBZB-MT-${jahr}${b}`;
+        if (!belegt.includes(id)) return id;
+      }
+      return `BBZB-MT-${jahr}A`;
+    },
+
+    async klasseAnlegen() {
+      const id = this.neueKlasse.class_id.trim();
+      await this.run(async () => {
+        await this.api('admin/create-class', { ...this.neueKlasse, class_id: id });
+        await this.ladeKlassen();
+        this.neueKlasse = { class_id: '', teacher_name: '', teacher_password: '', gemini_api_key: '' };
+      }, `Klasse ${id} erstellt. Diese ID geben Sie den Lernenden weiter.`);
+    },
+
+    bearbeiteKlasse(k) {
+      this.editKlasse = k;
+      this.editForm = { teacher_name: k.teacher_name, gemini_api_key: '', teacher_password: '' };
+    },
+
+    async klasseSpeichern() {
+      const payload = { class_id: this.editKlasse.class_id, teacher_name: this.editForm.teacher_name };
+      // Key-Feld nur mitsenden, wenn die Lehrperson es angefasst hat
+      if (this.editForm.gemini_api_key !== '')  payload.gemini_api_key   = this.editForm.gemini_api_key;
+      if (this.editForm.teacher_password !== '') payload.teacher_password = this.editForm.teacher_password;
+
+      const ok = await this.run(async () => {
+        await this.api('admin/update-class', payload);
+        await this.ladeKlassen();
+      }, 'Klasse gespeichert.');
+      if (ok) this.editKlasse = null;
+    },
+
+    async klasseLoeschen() {
+      const id = this.loeschKlasse;
+      const ok = await this.run(async () => {
+        await this.api('admin/delete-class', { class_id: id, confirm_class_id: this.loeschBestaetigung });
+        await this.ladeKlassen();
+        if (this.promptKlasse === id) { this.promptKlasse = ''; this.posten = []; }
+      }, `Klasse ${id} gelöscht.`);
+      if (ok) { this.loeschKlasse = ''; this.loeschBestaetigung = ''; }
+    },
+
+    // ── Prompts ──────────────────────────────────────────────────────────
+    oeffnePrompts(class_id) {
+      this.tab = 'prompts';
+      this.promptKlasse = class_id;
+      this.ladePrompts();
+    },
+
+    ladePromptsWennNoetig() {
+      if (this.promptKlasse && !this.posten.length) this.ladePrompts();
+    },
+
+    async ladePrompts() {
+      if (!this.promptKlasse) { this.posten = []; return; }
+      await this.run(async () => {
+        const r = await this.api('admin/prompts', { class_id: this.promptKlasse });
+        this.posten = r.posten;
+        this.platzhalter = r.placeholders;
+      });
+    },
+
+    async postenSpeichern(p) {
+      const fields = {};
+      p.fields.forEach(f => { fields[f.key] = f.value; });
+      await this.run(async () => {
+        await this.api('admin/save-prompts', {
+          class_id: this.promptKlasse, thread_key: p.thread_key, fields,
+        });
+        await this.ladePrompts();
+        await this.ladeKlassen();
+      }, `Posten ${p.posten_nr} gespeichert.`);
+    },
+
+    async postenZuruecksetzen(p) {
+      if (!confirm(`Alle Anpassungen von Posten ${p.posten_nr} verwerfen und die Standardtexte verwenden?`)) return;
+      await this.run(async () => {
+        await this.api('admin/reset-prompts', { class_id: this.promptKlasse, thread_key: p.thread_key });
+        await this.ladePrompts();
+        await this.ladeKlassen();
+      }, `Posten ${p.posten_nr} auf Standard zurückgesetzt.`);
+    },
+
+    async promptsKopieren() {
+      if (!confirm(`Alle Aufgabenanpassungen von ${this.kopierVon} nach ${this.promptKlasse} übernehmen? Bestehende Anpassungen von ${this.promptKlasse} werden ersetzt.`)) return;
+      await this.run(async () => {
+        await this.api('admin/copy-prompts', { from_class_id: this.kopierVon, to_class_id: this.promptKlasse });
+        await this.ladePrompts();
+        await this.ladeKlassen();
+        this.kopierVon = '';
+      }, 'Anpassungen übernommen.');
+    },
+
+    // ── Vorschau ─────────────────────────────────────────────────────────
+    vorschau(p) {
+      const beispiel = {
+        '{vorname}': 'Anna', '{nachname}': 'Muster',
+        '{firmenname}': 'Muster Druck AG', '{standort}': 'Zug', '{standort_slug}': 'zug',
+      };
+      this.vorschauFelder = p.fields
+        .filter(f => f.type !== 'number')
+        .map(f => ({
+          label: (f.group ? f.group + ' – ' : '') + f.label,
+          text: Object.entries(beispiel).reduce((t, [k, v]) => t.split(k).join(v), String(f.value)),
+        }));
+      this.vorschauPosten = p;
+    },
+  }));
+});
+</script>
+</body>
+</html>

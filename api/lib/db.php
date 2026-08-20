@@ -92,5 +92,27 @@ function init_schema(PDO $pdo): void {
             started_at TEXT    NOT NULL DEFAULT (datetime('now')),
             UNIQUE(student_id, posten_nr)
         );
+        -- Backend der Lehrperson: globale Einstellungen (u. a. Admin-Passwort-Hash)
+        CREATE TABLE IF NOT EXISTS settings (
+            key        TEXT PRIMARY KEY,
+            value      TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        -- Angemeldete Lehrpersonen im Backend
+        CREATE TABLE IF NOT EXISTS admin_sessions (
+            token      TEXT PRIMARY KEY,
+            created_at TEXT NOT NULL DEFAULT (datetime('now'))
+        );
+        -- Pro Klasse anpassbare Prompts/Starttexte der Posten.
+        -- Fehlt ein Eintrag, gilt der Standard aus content/mailthreads.json.
+        CREATE TABLE IF NOT EXISTS class_prompts (
+            id         INTEGER PRIMARY KEY AUTOINCREMENT,
+            class_id   TEXT NOT NULL REFERENCES classes(class_id),
+            thread_key TEXT NOT NULL,
+            field      TEXT NOT NULL,
+            value      TEXT NOT NULL,
+            updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+            UNIQUE(class_id, thread_key, field)
+        );
     SQL);
 }
