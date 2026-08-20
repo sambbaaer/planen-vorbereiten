@@ -29,6 +29,7 @@ try {
         'get-mails'             => action_get_mails($pdo, $data),
         'send-mail'             => action_send_mail($pdo, $data),
         'start-posten'          => action_start_posten($pdo, $data),
+        'escalate'              => action_escalate($pdo, $data),
         'teacher-view'          => action_teacher_view($pdo, $data),
 
         // Backend der Lehrperson (admin.html)
@@ -37,6 +38,8 @@ try {
         'admin/login'           => action_admin_login($pdo, $data),
         'admin/logout'          => action_admin_logout($pdo, $data),
         'admin/change-password' => action_admin_change_password($pdo, $data),
+        'admin/settings'        => action_admin_settings($pdo, $data),
+        'admin/save-settings'   => action_admin_save_settings($pdo, $data),
         'admin/classes'         => action_admin_classes($pdo, $data),
         'admin/create-class'    => action_admin_create_class($pdo, $data),
         'admin/update-class'    => action_admin_update_class($pdo, $data),

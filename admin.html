@@ -163,6 +163,40 @@
       </form>
     </section>
 
+    <section class="bg-white rounded-xl border border-slate-200 p-6">
+      <h2 class="font-semibold mb-1">Wartezeit auf Antworten</h2>
+      <p class="text-sm text-slate-600 mb-5">
+        Antworten treffen nicht sofort ein, sondern nach einer zufälligen Zeitspanne in diesem Bereich –
+        das wirkt wie ein echtes Postfach. Betroffen sind die Antworten der Figuren; Aufgabenmails beim
+        Starten eines Postens kommen weiterhin sofort.
+      </p>
+      <div class="flex flex-wrap items-end gap-4">
+        <div>
+          <label class="block text-sm font-medium mb-1">Frühestens nach</label>
+          <div class="flex items-center gap-2">
+            <input type="number" min="0" max="600" x-model.number="settings.reply_delay_min_seconds"
+                   class="w-24 border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <span class="text-sm text-slate-500">Sekunden</span>
+          </div>
+        </div>
+        <div>
+          <label class="block text-sm font-medium mb-1">Spätestens nach</label>
+          <div class="flex items-center gap-2">
+            <input type="number" min="0" max="600" x-model.number="settings.reply_delay_max_seconds"
+                   class="w-24 border border-slate-300 rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <span class="text-sm text-slate-500">Sekunden</span>
+          </div>
+        </div>
+        <button @click="einstellungenSpeichern()" :disabled="loading"
+                class="bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white font-medium rounded-lg px-5 py-2.5">
+          Speichern
+        </button>
+        <p class="text-xs text-slate-500 basis-full">
+          0 und 0 stellt sofort zu. Empfohlen sind 20 bis 60 Sekunden.
+        </p>
+      </div>
+    </section>
+
     <section class="bg-white rounded-xl border border-slate-200 overflow-hidden">
       <div class="px-6 py-4 border-b border-slate-200 flex items-center">
         <h2 class="font-semibold">Klassen</h2>
@@ -258,7 +292,7 @@
         <button @click="offen[p.thread_key] = !offen[p.thread_key]"
                 class="w-full flex items-center gap-3 px-5 py-4 text-left hover:bg-slate-50">
           <span class="w-14 shrink-0 text-xs font-semibold text-slate-500 bg-slate-100 rounded px-2 py-1 text-center"
-                x-text="'Posten ' + p.posten_nr"></span>
+                x-text="p.posten_nr ? 'Posten ' + p.posten_nr : 'Hilfe'"></span>
           <span class="font-medium" x-text="p.posten_title"></span>
           <span class="text-sm text-slate-500 truncate" x-text="p.persona_label"></span>
           <span x-show="p.customized"
@@ -433,6 +467,7 @@ document.addEventListener('alpine:init', () => {
     pwForm: { current: '', next: '' },
     showPasswort: false,
 
+    settings: { reply_delay_min_seconds: 20, reply_delay_max_seconds: 60 },
     klassen: [],
     neueKlasse: { class_id: '', teacher_name: '', teacher_password: '', gemini_api_key: '' },
     editKlasse: null,
@@ -544,6 +579,13 @@ document.addEventListener('alpine:init', () => {
     async ladeKlassen() {
       const r = await this.api('admin/classes', {});
       this.klassen = r.classes;
+      this.settings = await this.api('admin/settings', {});
+    },
+
+    async einstellungenSpeichern() {
+      await this.run(async () => {
+        this.settings = await this.api('admin/save-settings', this.settings);
+      }, 'Wartezeit gespeichert.');
     },
 
     idVorschlag() {

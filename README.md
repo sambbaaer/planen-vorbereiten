@@ -54,6 +54,17 @@ Beim Löschen einer Klasse werden auch alle Lernenden, Mailverläufe und
 Aufgabenanpassungen dieser Klasse entfernt. Zur Sicherheit muss die Klassen-ID
 eingetippt werden.
 
+### Wartezeit auf Antworten
+
+Antworten der Figuren treffen nicht sofort ein, sondern nach einer zufälligen
+Zeitspanne – standardmässig 20 bis 60 Sekunden. Das Postfach wirkt dadurch wie ein
+echtes: Die Lernenden schicken eine Mail weg und arbeiten weiter, statt auf eine
+Antwort in zwei Sekunden zu starren. Im Mailverlauf steht solange «… schreibt –
+die Antwort trifft in Kürze ein», und das Postfach aktualisiert sich von selbst.
+
+Die Spanne ist im Backend einstellbar (0 und 0 stellt sofort zu). Aufgabenmails
+beim Starten eines Postens kommen weiterhin ohne Verzögerung.
+
 ### Aufgaben & Prompts
 
 Pro Klasse lassen sich die Texte jedes Postens anpassen:
@@ -81,17 +92,36 @@ Mails bleiben unverändert.
 Nicht veränderbar sind Auslöser, Personenzuordnung und Auswertungslogik der Posten
 (z. B. die Preisprüfung in Posten 6) – damit der Ablauf der Werkstatt intakt bleibt.
 
+### Hilfe holen: Martin Kipfer
+
+Kommen Lernende mit einer Mail nicht weiter, leiten sie den Mailverlauf über
+*An Martin Kipfer weiterleiten* an einen Berufskollegen weiter: Martin Kipfer hat
+die Weiterbildung gemeinsam mit ihnen besucht, führt seit über zehn Jahren die
+Kipfer Print Solutions AG und hat entsprechend mehr Erfahrung.
+
+Daraus entsteht ein eigener Mailverlauf («WG: …») mit der Frage und dem zitierten
+Original – der ursprüngliche Verlauf bleibt unberührt, insbesondere seine
+Antwortrunden. Martin antwortet per KI und kennt den fachlichen Hintergrund des
+betreffenden Postens. Sein Auftrag ist Hilfe zur Selbsthilfe: einordnen, den
+nächsten Schritt zeigen, nachfragen – aber weder Offerte noch Antwortmail
+fertig ausformulieren.
+
+Im Prompt-Editor erscheint er als Eintrag *Weiterleitung an Martin Kipfer*. Dort
+lassen sich sein Verhalten und sein Wissen zu jedem Posten anpassen – so bestimmen
+Sie selbst, wie viel Hilfestellung er gibt.
+
 ## API
 
 Alle Aufrufe gehen als POST mit JSON-Body an `api/api.php?action=<aktion>`.
 
 **Lernende:** `login`, `setup`, `upload-logo`, `get-mails`, `send-mail`,
-`start-posten`, `teacher-view`
+`escalate`, `start-posten`, `teacher-view`
 
 **Backend** (alle ausser `status`, `setup` und `login` mit `admin_token`):
 `admin/status`, `admin/setup`, `admin/login`, `admin/logout`,
 `admin/change-password`, `admin/classes`, `admin/create-class`,
-`admin/update-class`, `admin/delete-class`, `admin/prompts`,
-`admin/save-prompts`, `admin/reset-prompts`, `admin/copy-prompts`
+`admin/update-class`, `admin/delete-class`, `admin/settings`,
+`admin/save-settings`, `admin/prompts`, `admin/save-prompts`,
+`admin/reset-prompts`, `admin/copy-prompts`
 
 Eine Backend-Anmeldung ist 12 Stunden gültig.

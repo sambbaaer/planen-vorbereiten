@@ -6,20 +6,7 @@ require_once __DIR__ . '/actions.php';
 // Gültigkeitsdauer einer Backend-Anmeldung
 if (!defined('ADMIN_SESSION_HOURS')) define('ADMIN_SESSION_HOURS', 12);
 
-// ── Einstellungen (key/value in der DB) ──────────────────────────────────────
-
-function setting_get(PDO $pdo, string $key): string {
-    $stmt = $pdo->prepare('SELECT value FROM settings WHERE key = ?');
-    $stmt->execute([$key]);
-    return (string)($stmt->fetchColumn() ?: '');
-}
-
-function setting_set(PDO $pdo, string $key, string $value): void {
-    $pdo->prepare(
-        "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, datetime('now'))
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
-    )->execute([$key, $value]);
-}
+// setting_get()/setting_set() stehen in db.php
 
 // ── Admin-Authentifizierung ─────────────────────────────────────────────────
 
@@ -282,6 +269,33 @@ function action_admin_delete_class(PDO $pdo, array $data): array {
     return ['success' => true, 'class_id' => $cid];
 }
 
+// ── Allgemeine Einstellungen ────────────────────────────────────────────────
+
+function action_admin_settings(PDO $pdo, array $data): array {
+    auth_admin($pdo, $data);
+    [$min, $max] = reply_delay_range($pdo);
+    return [
+        'reply_delay_min_seconds' => $min,
+        'reply_delay_max_seconds' => $max,
+    ];
+}
+
+function action_admin_save_settings(PDO $pdo, array $data): array {
+    auth_admin($pdo, $data);
+
+    $min = (int)($data['reply_delay_min_seconds'] ?? REPLY_DELAY_MIN_DEFAULT);
+    $max = (int)($data['reply_delay_max_seconds'] ?? REPLY_DELAY_MAX_DEFAULT);
+
+    if ($min < 0 || $max < 0)   throw new InvalidArgumentException('Die Wartezeit darf nicht negativ sein');
+    if ($max > 600)             throw new InvalidArgumentException('Die Wartezeit darf höchstens 600 Sekunden betragen');
+    if ($max < $min)            throw new InvalidArgumentException('Die längste Wartezeit muss mindestens so gross sein wie die kürzeste');
+
+    setting_set($pdo, 'reply_delay_min_seconds', (string)$min);
+    setting_set($pdo, 'reply_delay_max_seconds', (string)$max);
+
+    return ['success' => true, 'reply_delay_min_seconds' => $min, 'reply_delay_max_seconds' => $max];
+}
+
 // ── Prompts / Starttexte der Posten ─────────────────────────────────────────
 
 /** Titel der Posten – identisch zur Übersicht im Lernenden-Frontend. */
@@ -400,6 +414,21 @@ function admin_prompt_fields(array $default_tpl, array $current_tpl, array $name
         ];
     }
 
+    // Weiterleitung: das Postenwissen des Berufskollegen
+    foreach ($default_tpl['posten_hinweise'] ?? [] as $nr => $text) {
+        $titles = posten_titles();
+        $fields[] = [
+            'key'     => "posten_hinweise.{$nr}",
+            'label'   => 'Posten ' . $nr . ($titles[(int)$nr] ?? '' ? ' – ' . $titles[(int)$nr] : ''),
+            'type'    => 'textarea',
+            'help'    => '',
+            'max'     => 4000,
+            'default' => prompt_text_for_editing((string)$text),
+            'value'   => prompt_text_for_editing((string)($current_tpl['posten_hinweise'][$nr] ?? $text)),
+            'group'   => 'Was der Berufskollege über die Posten weiss',
+        ];
+    }
+
     foreach ($default_tpl['variants'] ?? [] as $i => $variant) {
         $group = 'Variante: ' . ($names[$variant['persona_id']] ?? $variant['persona_id'])
             . ' (Hauptmaschine ' . ($variant['when_main_machine_family'] ?? '?') . ')';
@@ -453,7 +482,7 @@ function action_admin_prompts(PDO $pdo, array $data): array {
         $posten[] = [
             'thread_key'    => $thread_key,
             'posten_nr'     => (int)($tpl['posten_nr'] ?? 0),
-            'posten_title'  => $titles[(int)($tpl['posten_nr'] ?? 0)] ?? '',
+            'posten_title'  => $tpl['titel'] ?? ($titles[(int)($tpl['posten_nr'] ?? 0)] ?? ''),
             'persona_label' => template_persona_label($tpl, $names),
             'trigger'       => $tpl['trigger'] ?? '',
             'ki_required'   => !empty($tpl['ki_required']) || !empty($tpl['follow_up_ki_required']),

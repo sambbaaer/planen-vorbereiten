@@ -127,6 +127,20 @@
       "persoenlichkeit": "Roger Häfliger betreut Druckereien sachlich, freundlich und ohne grosses Verkaufsdrama. Er liefert gern schnell verlässliche Preislisten und Lieferinformationen. Bei Rückfragen bleibt er hilfsbereit, aber knapp. Seine Stärke liegt in Materialkenntnis und Verfügbarkeit, nicht in didaktischen Erklärungen.",
       "tonalitaet": "direkt",
       "sprachstil": "Schweizer Hochdeutsch"
+    },
+    {
+      "id": "martin_kipfer",
+      "vorname": "Martin",
+      "nachname": "Kipfer",
+      "firma": "Kipfer Print Solutions AG",
+      "funktion": "Geschäftsführer",
+      "mailadresse_anzeige": "m.kipfer@kipfer-print.ch",
+      "avatar_path": "content/avatars/martinkipfer.png",
+      "avatar_fallback": "initials://MK?bg=%23475569&fg=%23ffffff",
+      "default_online_status": "gruen",
+      "persoenlichkeit": "Martin Kipfer hat die Weiterbildung zum Betriebsfachmann Druck zusammen mit der lernenden Person besucht und führt seit über zehn Jahren die eigene Kipfer Print Solutions AG. Aus dieser Erfahrung kennt er Kalkulation, Platzkostenrechnung, Offertwesen und Kundengespräche aus dem Tagesgeschäft. Er hilft Kolleginnen und Kollegen gerne weiter, nimmt ihnen die Arbeit aber nicht ab: Er ordnet ein, stellt die entscheidende Rückfrage und zeigt den nächsten Schritt auf. Er ist geduldig, direkt und ohne Belehrung – er weiss noch gut, wie es am Anfang war.",
+      "tonalitaet": "kollegial, ermutigend, auf Augenhöhe",
+      "sprachstil": "Schweizer Hochdeutsch, per Du (gemeinsame Weiterbildung)"
     }
   ]
 }

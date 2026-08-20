@@ -239,10 +239,25 @@ function action_get_mails(PDO $pdo, array $data): array {
     $threads = $stmt->fetchAll();
 
     foreach ($threads as &$t) {
-        $stmt = $pdo->prepare('SELECT * FROM messages WHERE thread_id=? ORDER BY sent_at ASC');
+        $stmt = $pdo->prepare(
+            "SELECT * FROM messages
+             WHERE thread_id = ? AND (visible_at = '' OR visible_at <= datetime('now'))
+             ORDER BY sent_at ASC"
+        );
         $stmt->execute([$t['id']]);
-        $t['messages']       = $stmt->fetchAll();
-        $t['online_status']  = derive_thread_online_status($t);
+        $t['messages']      = $stmt->fetchAll();
+        $t['online_status'] = derive_thread_online_status($t);
+
+        // Ist eine Antwort unterwegs, aber noch nicht zugestellt?
+        $stmt = $pdo->prepare(
+            "SELECT CAST(strftime('%s', MIN(visible_at)) - strftime('%s', 'now') AS INTEGER)
+             FROM messages
+             WHERE thread_id = ? AND visible_at <> '' AND visible_at > datetime('now')"
+        );
+        $stmt->execute([$t['id']]);
+        $wartet = $stmt->fetchColumn();
+        $t['pending_reply']   = $wartet !== null && $wartet !== false;
+        $t['pending_seconds'] = $t['pending_reply'] ? max(1, (int)$wartet) : 0;
     }
     unset($t);
 
@@ -267,7 +282,8 @@ function action_get_mails(PDO $pdo, array $data): array {
  */
 function derive_thread_online_status(array $thread): string {
     if ($thread['status'] === 'open') return 'gelb';
-    // Geschlossener Thread
+    // Geschlossener Thread – eine Weiterleitung gilt immer als erledigt
+    if (!empty($thread['source_thread_id'])) return 'gruen';
     if ((int)$thread['posten_nr'] === 11) {
         return $thread['sabine_satisfied'] ? 'gruen' : 'grau';
     }
@@ -287,7 +303,8 @@ function compute_persona_statuses(PDO $pdo, int $student_id): array {
     }
 
     $stmt = $pdo->prepare(
-        'SELECT persona_id, status, sabine_satisfied, posten_nr FROM threads WHERE student_id=?'
+        'SELECT persona_id, status, sabine_satisfied, posten_nr, source_thread_id
+         FROM threads WHERE student_id=?'
     );
     $stmt->execute([$student_id]);
     $priority = ['gruen' => 2, 'gelb' => 1, 'grau' => 0];
@@ -360,10 +377,13 @@ function send_mail_new_thread(PDO $pdo, array $student, array $data): array {
     $ai_error = '';
     $reply    = generate_static_response($persona_id, $posten_nr, $student);
     if ($reply) {
+        $delay = reply_delay_modifier($pdo);
         $pdo->prepare(
-            'INSERT INTO messages (thread_id, sender, body, is_ai_generated) VALUES (?, ?, ?, 0)'
-        )->execute([$tid, $persona_id, $reply]);
-        $pdo->prepare("UPDATE threads SET last_message_at=datetime('now') WHERE id=?")->execute([$tid]);
+            "INSERT INTO messages (thread_id, sender, body, is_ai_generated, visible_at)
+             VALUES (?, ?, ?, 0, datetime('now', ?))"
+        )->execute([$tid, $persona_id, $reply, $delay]);
+        $pdo->prepare("UPDATE threads SET last_message_at=datetime('now', ?) WHERE id=?")
+            ->execute([$delay, $tid]);
     } else {
         // Kein statischer Reply → KI-Antwort versuchen (sollte nicht für P4/P9 eintreten)
         $stmt = $pdo->prepare('SELECT * FROM threads WHERE id=?');
@@ -430,8 +450,21 @@ function maybe_generate_ai_response(PDO $pdo, array $thread, array $student): vo
     // System-Prompt mit Studentenkontext anreichern
     $full_prompt = build_system_prompt($system_prompt, $student);
 
+    // Die postenspezifische Sonderlogik gehört zu den Posten selbst – ein
+    // weitergeleiteter Verlauf mit dem Berufskollegen erbt sie nicht
+    $ist_weiterleitung = !empty($tpl['gilt_fuer_alle_posten']);
+
+    // Weiterleitung: Martin Kipfer braucht den fachlichen Hintergrund des Postens,
+    // aus dem heraus weitergeleitet wurde
+    if (!empty($tpl['posten_hinweise'])) {
+        $hinweis = $tpl['posten_hinweise'][(int)$thread['posten_nr']] ?? '';
+        if ($hinweis) {
+            $full_prompt .= "\n\n[WORUM ES IN DIESEM POSTEN GEHT]\n" . $hinweis;
+        }
+    }
+
     // Posten 6: Offerten-Analyse anhängen
-    if ((int)$thread['posten_nr'] === 6) {
+    if (!$ist_weiterleitung && (int)$thread['posten_nr'] === 6) {
         $last_msg = get_last_student_message($pdo, (int)$thread['id']);
         $full_prompt .= "\n\n" . parse_offer($last_msg, $tpl['evaluation_logic'] ?? []);
     }
@@ -441,11 +474,13 @@ function maybe_generate_ai_response(PDO $pdo, array $thread, array $student): vo
     $round_notice = "\n\n[SYSTEM GESPRÄCHSSTATUS: Antwort " . ($ai_count + 1) . " von maximal " . $max_rounds . "]";
 
     if ($rounds_left === 0) {
-        $round_notice .= "\n[SYSTEM: Letzte Antwortmöglichkeit – beende den Thread mit einer klaren Entscheidung.]";
+        $round_notice .= $ist_weiterleitung
+            ? "\n[SYSTEM: Letzte Antwortmöglichkeit – fasse zum Schluss in einem Satz zusammen, was als Nächstes zu tun ist.]"
+            : "\n[SYSTEM: Letzte Antwortmöglichkeit – beende den Thread mit einer klaren Entscheidung.]";
     }
 
     // Posten 11: ab Runde 2 explizit auf Zufriedenheits-Tag hinweisen
-    if ((int)$thread['posten_nr'] === 11 && $ai_count >= 1) {
+    if (!$ist_weiterleitung && (int)$thread['posten_nr'] === 11 && $ai_count >= 1) {
         $round_notice .= "\n[SYSTEM: Falls die Druckerei in dieser oder einer früheren Antwort alle drei Punkte "
             . "(RGB/CMYK-Unterschied, Pantone vs. CMYK-Skala, Papiereinfluss) vollständig und verständlich erklärt hat, "
             . "MUSS [STATUS:ZUFRIEDEN] jetzt in die Antwort eingefügt werden.]";
@@ -458,17 +493,21 @@ function maybe_generate_ai_response(PDO $pdo, array $thread, array $student): vo
 
     // Posten 11: [STATUS:ZUFRIEDEN]-Tag verarbeiten
     $satisfied = false;
-    if ((int)$thread['posten_nr'] === 11 && preg_match('/\[STATUS:ZUFRIEDEN\]/i', $response_text)) {
+    if (!$ist_weiterleitung && (int)$thread['posten_nr'] === 11
+        && preg_match('/\[STATUS:ZUFRIEDEN\]/i', $response_text)) {
         $satisfied     = true;
         $response_text = trim(preg_replace('/\[STATUS:ZUFRIEDEN\]/i', '', $response_text));
         $pdo->prepare('UPDATE threads SET sabine_satisfied=1 WHERE id=?')->execute([$thread['id']]);
     }
 
-    // Antwort speichern
+    // Antwort speichern – sie trifft bewusst erst nach kurzer Zeit ein
+    $delay = reply_delay_modifier($pdo);
     $pdo->prepare(
-        'INSERT INTO messages (thread_id, sender, body, is_ai_generated) VALUES (?, ?, ?, 1)'
-    )->execute([$thread['id'], $thread['persona_id'], $response_text]);
-    $pdo->prepare("UPDATE threads SET last_message_at=datetime('now') WHERE id=?")->execute([$thread['id']]);
+        "INSERT INTO messages (thread_id, sender, body, is_ai_generated, visible_at)
+         VALUES (?, ?, ?, 1, datetime('now', ?))"
+    )->execute([$thread['id'], $thread['persona_id'], $response_text, $delay]);
+    $pdo->prepare("UPDATE threads SET last_message_at=datetime('now', ?) WHERE id=?")
+        ->execute([$delay, $thread['id']]);
 
     // Thread schliessen wenn fertig
     $is_last_round = ($rounds_left <= 0);
@@ -491,6 +530,12 @@ function ai_error_message(Throwable $e): string {
 }
 
 function find_thread_template(array $templates, int $posten_nr, string $persona_id): ?array {
+    // Vorlagen ohne festen Posten (Weiterleitung) gelten für jeden Mailverlauf
+    foreach ($templates as $tpl) {
+        if (!empty($tpl['gilt_fuer_alle_posten']) && ($tpl['persona_id'] ?? '') === $persona_id) {
+            return $tpl;
+        }
+    }
     foreach ($templates as $tpl) {
         if (($tpl['posten_nr'] ?? 0) !== $posten_nr) continue;
         if (isset($tpl['persona_id']) && $tpl['persona_id'] === $persona_id) return $tpl;
@@ -522,6 +567,9 @@ function get_last_student_message(PDO $pdo, int $thread_id): string {
 }
 
 function build_system_prompt(string $base_prompt, array $student): string {
+    // Wie bei den Mailtexten speichert JSON Zeilenumbrüche als literal \n
+    $base_prompt = str_replace('\n', "\n", $base_prompt);
+
     $machine_modell = '';
     if ($student['hauptmaschine_id']) {
         try {
@@ -616,6 +664,99 @@ function generate_static_response(string $persona_id, int $posten_nr, array $stu
     }
 
     return null;
+}
+
+// ── Weiterleiten an den Berufskollegen ───────────────────────────────────────
+
+/**
+ * Leitet einen Mailverlauf an Martin Kipfer weiter. Es entsteht ein eigener
+ * Mailverlauf mit zitiertem Original – der ursprüngliche Thread bleibt unberührt,
+ * insbesondere seine Antwortrunden.
+ */
+function action_escalate(PDO $pdo, array $data): array {
+    $student = auth_student($pdo, $data);
+    require_fields($data, ['thread_id', 'note']);
+
+    $stmt = $pdo->prepare('SELECT * FROM threads WHERE id=? AND student_id=?');
+    $stmt->execute([(int)$data['thread_id'], $student['id']]);
+    $original = $stmt->fetch();
+    if (!$original) throw new InvalidArgumentException('Mailverlauf nicht gefunden');
+
+    $templates = load_mailthreads($pdo, $student['class_id'])['threads'];
+    $tpl = null;
+    foreach ($templates as $t) {
+        if (($t['trigger'] ?? '') === 'manual-escalation') { $tpl = $t; break; }
+    }
+    if (!$tpl) throw new RuntimeException('Keine Vorlage für die Weiterleitung hinterlegt');
+
+    $note    = trim((string)$data['note']);
+    $subject = ($tpl['subject_prefix'] ?? 'WG: ') . $original['subject'];
+
+    // Bereits weitergeleitet? Dann denselben Verlauf weiterverwenden
+    $stmt = $pdo->prepare('SELECT id FROM threads WHERE student_id=? AND source_thread_id=?');
+    $stmt->execute([$student['id'], $original['id']]);
+    $tid = (int)($stmt->fetchColumn() ?: 0);
+
+    if (!$tid) {
+        $pdo->prepare(
+            'INSERT INTO threads (student_id, persona_id, posten_nr, subject, source_thread_id)
+             VALUES (?, ?, ?, ?, ?)'
+        )->execute([
+            $student['id'], $tpl['persona_id'], (int)$original['posten_nr'], $subject, $original['id'],
+        ]);
+        $tid  = (int)$pdo->lastInsertId();
+        $body = $note . "\n\n--- Weitergeleitete Nachricht ---\n" . quote_thread($pdo, (int)$original['id']);
+    } else {
+        // Folgefrage im bestehenden Weiterleitungs-Verlauf
+        $body = $note;
+    }
+
+    $pdo->prepare(
+        'INSERT INTO messages (thread_id, sender, body, escalation_note) VALUES (?, "student", ?, ?)'
+    )->execute([$tid, $body, 'aus «' . $original['subject'] . '»']);
+    $pdo->prepare("UPDATE threads SET last_message_at=datetime('now'), status='open' WHERE id=?")->execute([$tid]);
+
+    $stmt = $pdo->prepare('SELECT * FROM threads WHERE id=?');
+    $stmt->execute([$tid]);
+    $thread = $stmt->fetch();
+
+    $ai_error = '';
+    try {
+        maybe_generate_ai_response($pdo, $thread, $student);
+    } catch (Throwable $e) {
+        error_log('AI-Fehler Weiterleitung ' . $tid . ': ' . $e->getMessage());
+        $ai_error = ai_error_message($e);
+    }
+
+    return ['success' => true, 'thread_id' => $tid, 'ai_error' => $ai_error];
+}
+
+/** Bereitet den bisherigen Verlauf als zitierten Mailtext auf. */
+function quote_thread(PDO $pdo, int $thread_id): string {
+    $stmt = $pdo->prepare(
+        "SELECT sender, body, sent_at FROM messages
+         WHERE thread_id = ? AND (visible_at = '' OR visible_at <= datetime('now'))
+         ORDER BY sent_at ASC"
+    );
+    $stmt->execute([$thread_id]);
+
+    $teile = [];
+    foreach ($stmt->fetchAll() as $m) {
+        $von     = $m['sender'] === 'student' ? 'Ich' : persona_name($m['sender']);
+        $teile[] = "Von: {$von} ({$m['sent_at']})\n" . trim($m['body']);
+    }
+    return implode("\n\n", $teile);
+}
+
+function persona_name(string $persona_id): string {
+    try {
+        foreach (load_json('personas.json')['personas'] as $p) {
+            if ($p['id'] === $persona_id) {
+                return trim(($p['vorname'] ?? '') . ' ' . ($p['nachname'] ?? ''));
+            }
+        }
+    } catch (Throwable $e) { /* Fallback unten */ }
+    return $persona_id;
 }
 
 // ── Posten starten ───────────────────────────────────────────────────────────
