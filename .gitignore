@@ -1,0 +1,7 @@
+# Lokale Konfiguration mit Passwörtern/Keys – nie einchecken
+config.local.php
+
+# SQLite-Hilfsdateien
+db/*.db-journal
+db/*.db-wal
+db/*.db-shm
