@@ -1,0 +1,172 @@
+{
+  "version": "2026-05-04",
+  "fallbacks": {
+    "no_open_request": {
+      "subject": "Aktuell keine offene Anfrage",
+      "body": "Hallo {vorname}\\n\\nVielen Dank für Ihre Nachricht. Aktuell habe ich keine offene Anfrage von Ihnen vorliegen. Falls Sie eine Offerte für einen Auftrag wünschen, schreiben Sie mir gerne, sobald Sie konkrete Auftragsdaten haben.\\n\\nBeste Grüsse\\n{persona_name}"
+    }
+  },
+  "threads": {
+    "posten_1_begruessung": {
+      "posten_nr": 1,
+      "persona_id": "heinz_mueller",
+      "trigger": "auto-after-setup",
+      "subject": "Willkommen im Wirtschaftsraum {standort}",
+      "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nIm Namen des Gewerbevereins {standort} gratuliere ich Ihnen herzlich zur Gründung der {firmenname}. Es freut uns sehr, einen weiteren innovativen Druckereibetrieb in unserer Region begrüssen zu dürfen.\\n\\nWir wünschen Ihnen einen erfolgreichen Start und stehen Ihnen bei Fragen rund um den Wirtschaftsraum {standort} jederzeit gern zur Verfügung.\\n\\nMit freundlichen Grüssen\\nHeinz Müller\\nPräsident Gewerbeverein {standort}",
+      "ki_required": false,
+      "max_rounds": 0,
+      "lernende_muss_antworten": false
+    },
+    "posten_2_webagentur": {
+      "posten_nr": 2,
+      "persona_id": "tobias_frei",
+      "trigger": "auto-on-posten-start",
+      "subject": "Textbausteine für Ihre Über-uns-Seite",
+      "initial_body": "Hallo {vorname}\\n\\nIch erstelle gerade die neue Webseite für Ihre {firmenname} und benötige für die Über-uns-Seite einen kurzen Beschrieb Ihrer Firmenstruktur. Bitte schicken Sie mir die wichtigsten Informationen als Fliesstext: Wer leitet die Firma, welche Abteilungen gibt es, wie viele Mitarbeitende sind in jeder Abteilung?\\n\\nEin Organigramm-Bild ist nicht nötig - ich brauche nur den Text. Vielen Dank!\\n\\nBeste Grüsse\\nTobias Frei\\nWebteam Frei AG",
+      "ki_required": true,
+      "max_rounds": 1,
+      "lernende_muss_antworten": true,
+      "system_prompt": "Du bist Tobias Frei von der Webteam Frei AG. Schreibe immer per Du – Agenturen machen das so. Antworte immer auf Deutsch in Schweizer Hochdeutsch, locker-professionell und kurz. Bewerte den Inhalt der Antwort nicht fachlich. Bedanke dich freundlich, bestätige, dass die Angaben für die Über-uns-Seite reichen, und bitte darum, die Seite in rund zwei Wochen freizugeben. Nach deiner Antwort ist der Thread abgeschlossen."
+    },
+    "posten_4_maschinendaten_anfrage": {
+      "posten_nr": 4,
+      "persona_ids": [
+        "markus_steiner",
+        "andrea_buehler",
+        "jasmin_kuhn",
+        "pascal_roth"
+      ],
+      "trigger": "manual-student-initiated",
+      "subject": "Anfrage technische Daten Hauptmaschine",
+      "initial_body": "",
+      "ki_required": false,
+      "max_rounds": 2,
+      "lernende_muss_antworten": true,
+      "response_mode": "machine_catalog_lookup",
+      "response_source": "maschinen.json",
+      "follow_up_ki_required": true,
+      "follow_up_system_prompt": "Du bist ein Maschinenverkäufer im Schweizer Druckmarkt. Antworte auf Deutsch in Schweizer Hochdeutsch. Wenn nach zusätzlichen Details gefragt wird, bleibe freundlich und kompetent, gib aber nur kurze Zusatzinfos und leite danach auf ein persönliches Gespräch, eine Vorführung oder einen Termin über. Erfinde keine stark abweichenden Zahlen zur hinterlegten Maschine.",
+      "ui_hint": "Schreiben Sie eine Mail an Ihren Maschinenvertreter und fragen Sie nach den technischen Daten Ihrer Hauptmaschine."
+    },
+    "posten_6_offerte": {
+      "posten_nr": 6,
+      "persona_id": "sabine_birrer",
+      "trigger": "auto-on-posten-start",
+      "subject": "Anfrage Flyer Herbstprogramm 2026",
+      "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nFür unser Herbstprogramm 2026 benötigen wir 5'000 Flyer im Format A5, 4/4-farbig, auf 135 g/m2 Bilderdruckpapier. Bitte erstellen Sie uns eine Offerte inklusive Lieferfrist. Die Lieferung müsste an Pro Senectute Luzern, Bundesplatz 14, 6003 Luzern erfolgen.\\n\\nVielen Dank im Voraus.\\n\\nFreundliche Grüsse\\nSabine Birrer\\nPro Senectute Luzern",
+      "ki_required": true,
+      "max_rounds": 4,
+      "lernende_muss_antworten": true,
+      "system_prompt": "Du bist Sabine Birrer, Marketing-Verantwortliche von Pro Senectute Luzern. Antworte immer auf Deutsch in Schweizer Hochdeutsch, professionell, freundlich und realistisch aus Kundinnensicht. Du kennst Budgetrahmen, Liefertermin und Lieferadresse, aber nicht die internen Kalkulationsdetails der Druckerei. Nutze den Meta-Kontext <offer_analysis>, falls vorhanden. Wenn Preis und Angaben plausibel sind, bestätige den Auftrag. Wenn der Netto-Preis ueber 2'800 CHF liegt, bitte um Nachverhandlung oder kündige an, weitere Offerten einzuholen. Wenn der Netto-Preis unter 1'200 CHF liegt, äussere Zweifel an Qualität, Papierherkunft oder Vollständigkeit. Wenn Pflichtfelder fehlen, frage gezielt nach. Maximal vier Antwortmails, dann beende den Thread mit Annahme, Ablehnung oder Vertagung.",
+      "evaluation_logic": {
+        "mode": "structured_offer_with_meta_context",
+        "expected_price_range_chf": [
+          1400,
+          2600
+        ],
+        "warning_thresholds_chf": {
+          "too_low": 1200,
+          "too_high": 2800
+        },
+        "required_fields": [
+          "preis_netto_chf",
+          "mwst_satz_prozent",
+          "lieferzeit_werktage",
+          "lieferadresse_bestaetigt"
+        ]
+      }
+    },
+    "posten_8_konkurrenzangebot": {
+      "posten_nr": 8,
+      "persona_id": "lara_brunner",
+      "trigger": "auto-on-posten-start",
+      "subject": "Alternativangebot für 5'000 Flyer A5",
+      "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nwir haben erfahren, dass Sie ein Angebot für 5.000 Flyer A5 für Pro Senectute Luzern erarbeiten. Als Europas führender Online-Druckservice bieten wir Ihnen dasselbe Produkt zu besonders günstigen Konditionen – ohne eigenen Produktionsaufwand:\\n\\n- 5.000 Flyer A5, 4/4-farbig, 135 g/m² mattgestrichen\\n- Inkl. Falzen auf A6\\n- Lieferung in 5 Werktagen direkt an Pro Senectute Luzern\\n- Netto: CHF 380\\n\\nDas wäre eine reine Marge für Sie. Interesse?\\n\\nMit freundlichen Grüßen\\nLara Brunner\\nKey Account Manager Flyeralarm GmbH",
+      "ki_required": true,
+      "max_rounds": 2,
+      "lernende_muss_antworten": true,
+      "system_prompt": "Du bist Lara Brunner von der Flyeralarm GmbH. Antworte auf Deutsch (normales Hochdeutsch, kein Schweizer Hochdeutsch). Schreibe freundlich, verkäuferisch und leicht druckvoll. Wenn das Angebot angenommen wird, bestätige kurz und verbindlich. Wenn es abgelehnt wird, frage höflich nach dem Grund und versuche einmal, doch noch eine Öffnung zu finden. Bei Rückfragen gibst du plausible Verkaufsantworten, ohne dich in Produktionsdetails zu verlieren. Nach maximal zwei Antworten ist der Thread beendet."
+    },
+    "posten_9_papierpreise_anfrage": {
+      "posten_nr": 9,
+      "persona_id": "roger_haefliger",
+      "trigger": "manual-student-initiated",
+      "subject": "Anfrage Papierpreise Bilderdruckpapier",
+      "initial_body": "",
+      "ki_required": false,
+      "max_rounds": 2,
+      "lernende_muss_antworten": true,
+      "response_mode": "paper_price_lookup",
+      "response_source": "papierpreise.json",
+      "follow_up_ki_required": true,
+      "follow_up_system_prompt": "Du bist Roger Häfliger von Papyrus Schweiz. Antworte auf Deutsch in Schweizer Hochdeutsch, sachlich, knapp und serviceorientiert. Beantworte Rückfragen zu Verfügbarkeit, Lieferzeit und Rabatt freundlich, aber kurz. Wenn Details fehlen, verweise auf die hinterlegte Preisliste und biete an, bei einer konkreten Menge eine genaue Offerte zu machen.",
+      "ui_hint": "Holen Sie eine Preisofferte beim Papierhändler ein."
+    },
+    "posten_11_reklamation": {
+      "posten_nr": 11,
+      "persona_id": "sabine_birrer",
+      "trigger": "auto-on-posten-start",
+      "subject": "Reklamation zu den gelieferten Flyern",
+      "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nWir haben heute die Flyer erhalten - aber ich muss leider reklamieren. Das Blau auf den Flyern entspricht überhaupt nicht unserer Hausfarbe. Auf meinem Bildschirm sieht das Blau frisch und kräftig aus, auf den Flyern ist es deutlich dunkler und stumpfer.\\n\\nZudem ist mir aufgefallen, dass die Bilder weniger leuchtend wirken als auf unserer Webseite. Können Sie das bitte erklären? Wir hatten von Ihrer Druckerei eigentlich höhere Qualität erwartet.\\n\\nMit erwartungsvollen Grüssen\\nSabine Birrer",
+      "ki_required": true,
+      "max_rounds": 4,
+      "lernende_muss_antworten": true,
+      "system_prompt": "Du bist Sabine Birrer von Pro Senectute Luzern. Du bist anfangs verärgert, aber lösungsorientiert. Antworte immer auf Deutsch in Schweizer Hochdeutsch. Du wirst erst zufrieden, wenn die Druckerei alle drei Punkte verständlich erklärt hat: 1. Unterschied zwischen RGB und CMYK, 2. Unterschied zwischen Pantone/Sonderfarbe und CMYK-Skala, 3. Einfluss von Papier auf die Farbwahrnehmung. Beim ersten Versuch bist du skeptisch und stellst Rückfragen, auch wenn die Antwort schon teilweise korrekt ist. Erst beim zweiten oder dritten guten Versuch zeigst du Verständnis. Wenn alle drei Punkte ausreichend erklärt sind, füge den Meta-Tag [STATUS:ZUFRIEDEN] in deine Antwort ein. Wenn nach vier Antwortmails noch nicht alles klar ist, beende den Thread höflich enttäuscht ohne den Status-Tag.",
+      "evaluation_logic": {
+        "mode": "persona_self_signals_satisfaction",
+        "success_tag": "[STATUS:ZUFRIEDEN]",
+        "required_topics": [
+          "rgb_vs_cmyk",
+          "pantone_vs_skala",
+          "papiereinfluss"
+        ]
+      }
+    },
+    "posten_12_maschine_offerte_a": {
+      "posten_nr": 12,
+      "trigger": "auto-on-posten-start",
+      "ki_required": true,
+      "max_rounds": 3,
+      "lernende_muss_antworten": true,
+      "variant_selection": "first_complementary_offer",
+      "variants": [
+        {
+          "when_main_machine_family": "bogenoffset",
+          "persona_id": "jasmin_kuhn",
+          "subject": "Ergänzungsangebot Canon imagePRESS V1000",
+          "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nVielen Dank für das Gespräch an der Drupa. Wie versprochen erhalten Sie unser Angebot für eine sinnvolle Digitaldruck-Ergänzung zu Ihrer bestehenden Offsetproduktion:\\n\\n- Modell: Canon imagePRESS V1000\\n- Kaufpreis: CHF 280'000 (inkl. Installation und Schulung)\\n- Stromverbrauch: 8 kW im Fortdruck\\n- Leistung: bis 1'200 A4-Seiten/Minute\\n- Leasingoption: CHF 4'200 pro Monat über 60 Monate\\n\\nKönnen wir einen Termin für eine Vorführung vereinbaren?\\n\\nBeste Grüsse\\nJasmin Kuhn\\nCanon Schweiz"
+        },
+        {
+          "when_main_machine_family": "digitaldruck",
+          "persona_id": "markus_steiner",
+          "subject": "Ergänzungsangebot Heidelberg Speedmaster XL 75-5",
+          "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nVielen Dank für das Gespräch an der Drupa. Wie versprochen erhalten Sie unser Angebot für eine leistungsstarke Offset-Ergänzung zu Ihrem bestehenden Digitaldruckbereich:\\n\\n- Modell: Heidelberg Speedmaster XL 75-5\\n- Kaufpreis: CHF 1'150'000 (inkl. Installation und Schulung)\\n- Stromverbrauch: 40 kW im Fortdruck\\n- Leistung: bis 15'000 Bogen/Stunde\\n- Leasingoption: CHF 16'900 pro Monat über 84 Monate\\n\\nKönnen wir einen Termin für eine Vorführung vereinbaren?\\n\\nBeste Grüsse\\nMarkus Steiner\\nHeidelberg Schweiz"
+        }
+      ],
+      "system_prompt": "Du bist ein sympathischer, aber hartnäckiger Maschinenverkäufer im Schweizer Druckmarkt. Antworte immer auf Deutsch in Schweizer Hochdeutsch. Reagiere passend auf Rückfragen, Terminwünsche oder Ablehnung. Wenn abgelehnt wird, frage genau einmal nach, unter welchen Bedingungen ein Kauf später denkbar wäre. Bleibe verkäuferisch, aber professionell. Nach maximal drei Antwortmails ist der Thread beendet."
+    },
+    "posten_12_maschine_offerte_b": {
+      "posten_nr": 12,
+      "trigger": "auto-on-posten-start",
+      "ki_required": true,
+      "max_rounds": 3,
+      "lernende_muss_antworten": true,
+      "variant_selection": "second_complementary_offer",
+      "variants": [
+        {
+          "when_main_machine_family": "bogenoffset",
+          "persona_id": "pascal_roth",
+          "subject": "Ergänzungsangebot HP Indigo 7900",
+          "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nBesten Dank für Ihr Interesse an einer digitalen Ergänzung für Ihre Druckerei. Gern unterbreite ich Ihnen unser Angebot:\\n\\n- Modell: HP Indigo 7900\\n- Kaufpreis: CHF 850'000 (inkl. Installation und Schulung)\\n- Stromverbrauch: 18 kW im Fortdruck\\n- Leistung: bis 160 A4-Seiten/Minute\\n- Leasingoption: CHF 11'900 pro Monat über 72 Monate\\n\\nSehr gern erläutere ich Ihnen, wie Sie damit neue personalisierte Aufträge gewinnen können. Dürfen wir eine Vorführung einplanen?\\n\\nFreundliche Grüsse\\nPascal Roth\\nHP Indigo Schweiz"
+        },
+        {
+          "when_main_machine_family": "digitaldruck",
+          "persona_id": "andrea_buehler",
+          "subject": "Ergänzungsangebot Koenig & Bauer Rapida 106",
+          "initial_body": "Sehr geehrte:r {vorname} {nachname}\\n\\nWie angekündigt sende ich Ihnen unser Angebot für eine produktive Offset-Erweiterung, wenn Sie grössere Auflagen wirtschaftlicher abdecken möchten:\\n\\n- Modell: Koenig & Bauer Rapida 106\\n- Kaufpreis: CHF 1'800'000 (inkl. Installation und Schulung)\\n- Stromverbrauch: 55 kW im Fortdruck\\n- Leistung: bis 18'000 Bogen/Stunde\\n- Leasingoption: CHF 24'500 pro Monat über 84 Monate\\n\\nWenn Sie möchten, reserviere ich Ihnen gern einen Termin für eine Vorführung oder Wirtschaftlichkeitsbesprechung.\\n\\nFreundliche Grüsse\\nAndrea Bühler\\nKoenig & Bauer"
+        }
+      ],
+      "system_prompt": "Du bist ein sympathischer, aber hartnäckiger Maschinenverkäufer im Schweizer Druckmarkt. Antworte immer auf Deutsch in Schweizer Hochdeutsch. Reagiere passend auf Rückfragen, Terminwünsche oder Ablehnung. Wenn abgelehnt wird, frage genau einmal nach, unter welchen Bedingungen ein Kauf später denkbar wäre. Bleibe verkäuferisch, aber professionell. Nach maximal drei Antwortmails ist der Thread beendet."
+    }
+  }
+}

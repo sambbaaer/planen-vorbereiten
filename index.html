@@ -1,0 +1,1531 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Werkstatt-Mailbox</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.14.1/dist/cdn.min.js"></script>
+  <style>
+    [x-cloak] { display: none !important; }
+    .brand-bg   { background-color: var(--brand, #1e3a8a); }
+    .brand-btn  { background-color: var(--brand, #1e3a8a); }
+    .brand-btn:hover { opacity: .88; }
+    .brand-text { color: var(--brand, #1e3a8a); }
+    .brand-ring:focus { outline: 2px solid var(--brand, #1e3a8a); outline-offset: 2px; }
+    .msg-body strong { font-weight: 600; }
+    .msg-body em     { font-style: italic; }
+
+    /* Mail-Compose */
+    .compose-editor { overflow-y: auto; }
+    .compose-editor:empty::before {
+      content: attr(data-ph);
+      color: #9ca3af;
+      pointer-events: none;
+      display: block;
+    }
+    .compose-editor:focus { outline: none; }
+
+    /* Nachrichten-Collapse */
+    .msg-preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 480px; }
+    .msg-header-hover:hover { background-color: #f9fafb; }
+    .chevron-icon { transition: transform .2s ease; }
+    .chevron-icon.open { transform: rotate(90deg); }
+    .compose-editor strong { font-weight: 600; }
+    .compose-editor em     { font-style: italic; }
+    .compose-editor u      { text-decoration: underline; }
+
+    /* Toolbar-Button active state */
+    .fmt-btn { padding: 3px 6px; border-radius: 4px; font-size: 12px; color: #4b5563; cursor: pointer; transition: background .15s; }
+    .fmt-btn:hover { background: #e5e7eb; }
+    .fmt-btn.active { background: #dbeafe; color: #1d4ed8; }
+    /* Mobile-Sperre */
+    @media (max-width: 1023px) {
+      .mobile-block { display: flex !important; }
+      .main-app     { display: none !important; }
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-gray-900 antialiased" x-data="werkstatt" x-cloak>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     MOBILE-SPERRE
+═══════════════════════════════════════════════════════════════════════════ -->
+<div class="mobile-block hidden fixed inset-0 bg-slate-800 text-white z-[100] items-center justify-center p-8 text-center">
+  <div>
+    <svg class="w-14 h-14 mx-auto mb-4 opacity-60" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+        d="M9.75 17L9 20l-1 1h8l-1-1-.75-3M3 13h18M5 17h14a2 2 0 002-2V5a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+    </svg>
+    <p class="text-xl font-semibold">Bitte auf einem Computer öffnen</p>
+    <p class="text-slate-400 mt-2 text-sm">Die Werkstatt-Mailbox ist für Desktop-Bildschirme optimiert.</p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     LOGIN
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="view === 'login'" class="main-app min-h-screen flex items-center justify-center bg-slate-800">
+  <div class="bg-white rounded-2xl shadow-2xl p-8 w-96">
+    <div class="text-center mb-7">
+      <div class="w-14 h-14 bg-blue-800 rounded-xl flex items-center justify-center mx-auto mb-3">
+        <svg class="w-8 h-8 text-white" fill="currentColor" viewBox="0 0 24 24">
+          <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 4l-8 5-8-5V6l8 5 8-5v2z"/>
+        </svg>
+      </div>
+      <h1 class="text-xl font-bold text-gray-900">Werkstatt-Mailbox</h1>
+      <p class="text-sm text-gray-500 mt-1">BBZB Luzern – Medientechnologie EFZ</p>
+    </div>
+    <form @submit.prevent="login()">
+      <div class="space-y-3">
+        <div>
+          <label class="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">Klassen-ID</label>
+          <input x-model="lf.classId" type="text" required autocomplete="off"
+                 class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                 placeholder="z.B. BBZB-MT-2026A">
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">Vorname</label>
+            <input x-model="lf.vorname" type="text" required
+                   class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+          </div>
+          <div>
+            <label class="block text-xs font-semibold text-gray-600 mb-1 uppercase tracking-wide">Nachname</label>
+            <input x-model="lf.nachname" type="text" required
+                   class="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500">
+          </div>
+        </div>
+      </div>
+      <div x-show="err" x-text="err" class="mt-3 text-red-600 text-sm bg-red-50 rounded-lg px-3 py-2"></div>
+      <button type="submit" :disabled="loading"
+              class="w-full mt-5 bg-blue-800 hover:bg-blue-900 text-white rounded-lg py-2.5 text-sm font-semibold transition disabled:opacity-50">
+        <span x-show="!loading">Anmelden</span>
+        <span x-show="loading">Verbinde…</span>
+      </button>
+    </form>
+    <p class="text-xs text-gray-400 mt-4 text-center leading-relaxed">
+      Mailinhalte werden zur KI-Verarbeitung an Google (Gemini API) übermittelt.
+    </p>
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     SETUP-WIZARD (7 Schritte)
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="view === 'setup'" class="main-app min-h-screen bg-slate-800 flex items-center justify-center p-4">
+  <div class="bg-white rounded-2xl shadow-2xl w-[600px] max-h-[92vh] flex flex-col overflow-hidden">
+
+    <!-- Wizard-Header mit Schritt-Indikator -->
+    <div class="bg-blue-800 text-white px-6 pt-5 pb-4 shrink-0">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h2 class="text-lg font-bold">Ihre Druckerei gründen</h2>
+          <p class="text-blue-200 text-xs mt-0.5" x-text="WIZARD_STEPS[setupStep - 1]?.title || ''"></p>
+        </div>
+        <span class="text-blue-200 text-sm font-medium">
+          <span x-text="setupStep"></span> / 7
+        </span>
+      </div>
+      <!-- Schritt-Indikator -->
+      <div class="flex items-center">
+        <template x-for="i in 7" :key="i">
+          <div class="flex items-center flex-1 last:flex-none">
+            <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 transition-all"
+                 :class="i < setupStep
+                   ? 'bg-green-400 text-white'
+                   : i === setupStep
+                   ? 'bg-white text-blue-800 ring-2 ring-white/50'
+                   : 'bg-blue-700/40 text-blue-300'">
+              <span x-show="i < setupStep">&#10003;</span>
+              <span x-show="i >= setupStep" x-text="i"></span>
+            </div>
+            <div x-show="i < 7"
+                 class="flex-1 h-0.5 mx-1 rounded transition-all"
+                 :class="i < setupStep ? 'bg-green-400' : 'bg-blue-700/40'"></div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <!-- Schritt-Inhalt (scrollbar) -->
+    <div class="flex-1 overflow-y-auto">
+
+      <!-- Schritt 1: Firmenname -->
+      <div x-show="setupStep === 1" class="p-8">
+        <p class="text-sm text-gray-500 mb-6">Wie heisst Ihre Druckerei? Der Name erscheint in allen Mails und auf Ihrer Offerte.</p>
+        <input x-model="sf.firmenname"
+               type="text"
+               autofocus
+               @keydown.enter="wizardNext()"
+               class="w-full border-2 border-gray-200 rounded-xl px-4 py-3.5 text-lg focus:outline-none focus:border-blue-500 transition"
+               placeholder="z.B. Print AG Sursee">
+        <p class="text-xs text-gray-400 mt-3">Frei wählbar — Tipp: Vorname + Ort oder ein kreativer Name</p>
+      </div>
+
+      <!-- Schritt 2: Standort -->
+      <div x-show="setupStep === 2" class="p-8">
+        <p class="text-sm text-gray-500 mb-6">Wo befindet sich Ihre Druckerei? Idealerweise eine Gemeinde in der Zentralschweiz.</p>
+        <input x-model="sf.standort"
+               type="text"
+               @keydown.enter="wizardNext()"
+               class="w-full border-2 border-gray-200 rounded-xl px-4 py-3.5 text-lg focus:outline-none focus:border-blue-500 transition"
+               placeholder="z.B. Sursee">
+        <p class="text-xs text-gray-400 mt-3">Erscheint in der Begrüssungsmail des Gewerbevereins</p>
+      </div>
+
+      <!-- Schritt 3: Logo-Upload -->
+      <div x-show="setupStep === 3" class="p-8">
+        <p class="text-sm text-gray-500 mb-6">Laden Sie das Logo Ihrer Druckerei hoch. Es erscheint oben links in der App.</p>
+        <div class="flex flex-col items-center gap-4">
+          <!-- Vorschau-Bereich -->
+          <div @click="$refs.logoInput.click()"
+               class="w-40 h-40 rounded-2xl border-2 border-dashed border-gray-300 hover:border-blue-400 overflow-hidden flex items-center justify-center bg-gray-50 cursor-pointer transition group">
+            <img x-show="sf.logoPreview" :src="sf.logoPreview" class="w-full h-full object-contain p-2" alt="Logo-Vorschau">
+            <div x-show="!sf.logoPreview" class="text-center text-gray-400 group-hover:text-blue-500 transition">
+              <svg class="w-10 h-10 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                  d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+              </svg>
+              <p class="text-xs font-medium">Klicken zum Hochladen</p>
+            </div>
+          </div>
+          <input type="file" x-ref="logoInput" accept="image/jpeg,image/png" @change="setLogoPreview($event)" class="hidden">
+          <div class="flex gap-3">
+            <button x-show="!sf.logoPreview" @click="$refs.logoInput.click()"
+                    class="text-sm text-blue-600 hover:text-blue-800 font-medium">Logo auswählen</button>
+            <button x-show="sf.logoPreview" @click="sf.logoPreview = ''; sf.logoFile = null; $refs.logoInput.value = ''"
+                    class="text-sm text-red-500 hover:text-red-700">Logo entfernen</button>
+          </div>
+        </div>
+        <p class="text-xs text-gray-400 text-center mt-4">PNG oder JPG, max. 1 MB — dieser Schritt ist optional</p>
+      </div>
+
+      <!-- Schritt 4: Hausfarbe -->
+      <div x-show="setupStep === 4" class="p-8">
+        <p class="text-sm text-gray-500 mb-6">Wählen Sie die Hausfarbe Ihrer Druckerei. Sie wird als Akzentfarbe in der App verwendet — für den Header, Buttons und Links.</p>
+        <div class="flex flex-col items-center gap-5">
+          <!-- Grosser Farbvorschau-Block -->
+          <div class="w-full h-24 rounded-xl transition-all" :style="`background-color: ${sf.brandColor}`"></div>
+          <!-- Farbpicker -->
+          <div class="flex items-center gap-4">
+            <input type="color" x-model="sf.brandColor"
+                   class="w-16 h-14 rounded-xl border-2 border-gray-200 cursor-pointer">
+            <div>
+              <div class="text-lg font-mono font-bold" x-text="sf.brandColor"></div>
+              <div class="text-xs text-gray-500">HEX-Wert Ihrer Hausfarbe</div>
+            </div>
+          </div>
+          <!-- Vorschlag-Farben -->
+          <div>
+            <p class="text-xs text-gray-500 text-center mb-2">Schnellauswahl</p>
+            <div class="flex gap-2 justify-center">
+              <template x-for="c in ['#1e3a8a','#0f766e','#7c3aed','#b45309','#be123c','#374151']" :key="c">
+                <div @click="sf.brandColor = c"
+                     class="w-8 h-8 rounded-full cursor-pointer ring-2 ring-offset-2 transition"
+                     :class="sf.brandColor === c ? 'ring-gray-800' : 'ring-transparent'"
+                     :style="`background-color: ${c}`"></div>
+              </template>
+            </div>
+          </div>
+        </div>
+        <p class="text-xs text-gray-400 text-center mt-4">Empfehlung: Greifen Sie eine Farbe aus Ihrem Logo</p>
+      </div>
+
+      <!-- Schritt 5: Hauptmaschine -->
+      <div x-show="setupStep === 5" class="p-6">
+        <p class="text-sm text-gray-500 mb-4">Welche Druckmaschine ist die Hauptmaschine Ihrer Druckerei? Diese Angabe wird für die Platzkostenrechnung benötigt.</p>
+        <div class="grid grid-cols-2 gap-3">
+          <template x-for="m in maschinen" :key="m.id">
+            <div @click="sf.hauptmaschine_id = m.id"
+                 class="border-2 rounded-xl p-3.5 cursor-pointer transition-all"
+                 :class="sf.hauptmaschine_id === m.id
+                   ? 'border-blue-500 bg-blue-50 shadow-sm'
+                   : 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'">
+              <div class="flex items-start justify-between mb-1">
+                <span class="text-xs font-bold uppercase tracking-wide px-1.5 py-0.5 rounded text-white text-[10px]"
+                      :class="m.maschinenfamilie === 'bogenoffset' ? 'bg-amber-600' : 'bg-indigo-600'"
+                      x-text="m.kategorie"></span>
+                <div x-show="sf.hauptmaschine_id === m.id"
+                     class="w-5 h-5 rounded-full bg-blue-500 flex items-center justify-center shrink-0">
+                  <svg class="w-3 h-3 text-white" fill="currentColor" viewBox="0 0 20 20">
+                    <path fill-rule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clip-rule="evenodd"/>
+                  </svg>
+                </div>
+              </div>
+              <div class="text-sm font-semibold text-gray-900 mt-1.5 leading-snug" x-text="m.modell"></div>
+              <div class="text-xs text-gray-500 mt-1.5 space-y-0.5">
+                <div>Format: <span class="font-medium text-gray-700" x-text="m.format_max_cm + ' cm'"></span></div>
+                <div>Preis: <span class="font-medium text-gray-700" x-text="'CHF ' + fmtChf(m.anschaffungspreis_chf)"></span></div>
+              </div>
+            </div>
+          </template>
+        </div>
+      </div>
+
+      <!-- Schritt 6: Firmendaten -->
+      <div x-show="setupStep === 6" class="p-8">
+        <p class="text-sm text-gray-500 mb-6">Zwei letzte Angaben zur Grösse Ihrer Druckerei.</p>
+        <div class="space-y-5">
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-2">Anzahl Mitarbeitende <span class="text-gray-400 font-normal">(3 – 20)</span></label>
+            <div class="flex items-center gap-4">
+              <input x-model.number="sf.mitarbeiter" type="range" min="3" max="20"
+                     class="flex-1 accent-blue-600">
+              <div class="w-16 text-center">
+                <span class="text-2xl font-bold text-gray-900" x-text="sf.mitarbeiter"></span>
+                <div class="text-xs text-gray-500">Personen</div>
+              </div>
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-semibold text-gray-700 mb-2">Stundenansatz <span class="text-gray-400 font-normal">(CHF 80 – 300)</span></label>
+            <div class="flex items-center gap-4">
+              <input x-model.number="sf.hourlyRate" type="range" min="80" max="300" step="5"
+                     class="flex-1 accent-blue-600">
+              <div class="w-24 text-center">
+                <span class="text-2xl font-bold text-gray-900" x-text="sf.hourlyRate"></span>
+                <div class="text-xs text-gray-500">CHF / Std.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <p class="text-xs text-gray-400 mt-6">Diese Werte fliessen in die Platzkostenrechnung (Posten 4) ein und können später angepasst werden.</p>
+      </div>
+
+      <!-- Schritt 7: Bestätigung -->
+      <div x-show="setupStep === 7" class="p-6">
+        <p class="text-sm text-gray-500 mb-5">Überprüfen Sie Ihre Angaben — danach öffnet sich Ihr Postfach.</p>
+        <!-- Firmen-Header -->
+        <div class="flex items-center gap-4 p-4 rounded-xl mb-4 border-l-4"
+             :style="`border-color: ${sf.brandColor}; background-color: ${sf.brandColor}18`">
+          <div class="w-16 h-16 rounded-xl overflow-hidden border-2 border-white shadow-sm bg-white flex items-center justify-center shrink-0">
+            <img x-show="sf.logoPreview" :src="sf.logoPreview" class="w-full h-full object-contain p-1">
+            <span x-show="!sf.logoPreview" class="text-xl font-black"
+                  :style="`color: ${sf.brandColor}`"
+                  x-text="sf.firmenname.substring(0,2).toUpperCase()"></span>
+          </div>
+          <div>
+            <div class="text-xl font-bold text-gray-900" x-text="sf.firmenname"></div>
+            <div class="text-gray-600 text-sm" x-text="sf.standort"></div>
+          </div>
+        </div>
+        <!-- Details-Grid -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <div class="bg-gray-50 rounded-xl p-3.5">
+            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Hauptmaschine</div>
+            <div class="text-sm font-semibold text-gray-900 leading-snug" x-text="maschineLabel(sf.hauptmaschine_id) || '—'"></div>
+          </div>
+          <div class="bg-gray-50 rounded-xl p-3.5">
+            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Hausfarbe</div>
+            <div class="flex items-center gap-2">
+              <div class="w-6 h-6 rounded-md border border-gray-200 shrink-0" :style="`background:${sf.brandColor}`"></div>
+              <span class="text-sm font-mono font-semibold text-gray-700" x-text="sf.brandColor"></span>
+            </div>
+          </div>
+          <div class="bg-gray-50 rounded-xl p-3.5">
+            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Mitarbeitende</div>
+            <div class="text-sm font-semibold text-gray-900" x-text="sf.mitarbeiter + ' Personen'"></div>
+          </div>
+          <div class="bg-gray-50 rounded-xl p-3.5">
+            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Stundenansatz</div>
+            <div class="text-sm font-semibold text-gray-900" x-text="'CHF ' + sf.hourlyRate + '.–'"></div>
+          </div>
+          <div class="col-span-2 bg-gray-50 rounded-xl p-3.5">
+            <div class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-1">Logo</div>
+            <div class="text-sm text-gray-600"
+                 x-text="sf.logoPreview ? 'Logo hochgeladen' : 'Kein Logo — kann später hochgeladen werden'"></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Fehler + Navigation -->
+    <div class="shrink-0 border-t border-gray-100 px-6 py-4 bg-gray-50">
+      <div x-show="err" x-text="err" class="text-red-600 text-sm mb-3 bg-red-50 rounded-lg px-3 py-2"></div>
+      <div class="flex items-center justify-between">
+        <button x-show="setupStep > 1"
+                @click="wizardBack()"
+                class="flex items-center gap-1.5 text-sm text-gray-600 hover:text-gray-900 px-3 py-2 rounded-lg hover:bg-gray-200 transition">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
+          </svg>
+          Zurück
+        </button>
+        <div x-show="setupStep === 1"></div>
+
+        <div class="flex items-center gap-2">
+          <!-- Skip für optionalen Logo-Schritt -->
+          <button x-show="setupStep === 3 && !sf.logoPreview"
+                  @click="setupStep++"
+                  class="text-sm text-gray-400 hover:text-gray-600 px-3 py-2 transition">
+            Überspringen
+          </button>
+
+          <!-- Weiter -->
+          <button x-show="setupStep < 7"
+                  @click="wizardNext()"
+                  class="flex items-center gap-1.5 bg-blue-800 hover:bg-blue-900 text-white text-sm font-semibold px-5 py-2.5 rounded-lg transition">
+            Weiter
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+            </svg>
+          </button>
+
+          <!-- Firma gründen (letzter Schritt) -->
+          <button x-show="setupStep === 7"
+                  @click="submitSetup()"
+                  :disabled="loading"
+                  class="bg-green-600 hover:bg-green-700 text-white text-sm font-bold px-6 py-2.5 rounded-lg transition disabled:opacity-50 shadow-sm">
+            <span x-show="!loading">Firma gründen!</span>
+            <span x-show="loading">Speichere…</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     HAUPTANWENDUNG (INBOX)
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="view === 'inbox'"
+     class="main-app h-screen flex flex-col overflow-hidden"
+     :style="`--brand: ${student?.brand_color_hex || '#1e3a8a'}`">
+
+  <!-- ── HEADER ─────────────────────────────────────────────────────────── -->
+  <header class="brand-bg shrink-0 h-14 flex items-center gap-3 px-4 text-white shadow-md">
+
+    <!-- Logo + Firmenname -->
+    <div class="flex items-center gap-2.5 min-w-0 mr-2">
+      <div class="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-white/20 flex items-center justify-center">
+        <img x-show="student?.logo_path" :src="student?.logo_path"
+             class="w-9 h-9 object-contain" alt="Logo"
+             @error="$el.style.display='none'">
+        <span x-show="!student?.logo_path"
+              class="text-xs font-bold text-white/80"
+              x-text="(student?.firmenname || 'WM').substring(0,2).toUpperCase()"></span>
+      </div>
+      <span class="font-semibold text-sm truncate max-w-[200px]"
+            x-text="student?.firmenname || 'Meine Firma'"></span>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <!-- Ausgegraute Buttons (Authentizität) -->
+    <div class="flex items-center gap-0.5">
+      <button disabled title="Suche (nicht verfügbar)"
+              class="opacity-40 cursor-not-allowed p-2 rounded hover:bg-white/10">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+        </svg>
+      </button>
+      <button disabled title="Kalender (nicht verfügbar)"
+              class="opacity-40 cursor-not-allowed p-2 rounded hover:bg-white/10">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+        </svg>
+      </button>
+      <button disabled title="Einstellungen (nicht verfügbar)"
+              class="opacity-40 cursor-not-allowed p-2 rounded hover:bg-white/10">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+            d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/>
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Neue Mail -->
+    <button @click="showAdressbuch = true"
+            class="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded text-sm font-medium transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
+      </svg>
+      Neue Mail
+    </button>
+
+    <!-- Posten wählen -->
+    <button @click="showPostenModal = true"
+            class="flex items-center gap-1.5 bg-white/90 hover:bg-white text-gray-800 px-3.5 py-1.5 rounded text-sm font-bold transition shadow">
+      Posten wählen
+      <svg class="w-3.5 h-3.5" fill="currentColor" viewBox="0 0 20 20">
+        <path fill-rule="evenodd" d="M5.293 7.293a1 1 0 011.414 0L10 10.586l3.293-3.293a1 1 0 111.414 1.414l-4 4a1 1 0 01-1.414 0l-4-4a1 1 0 010-1.414z" clip-rule="evenodd"/>
+      </svg>
+    </button>
+  </header>
+
+  <!-- ── 3-SPALTEN-LAYOUT ────────────────────────────────────────────────── -->
+  <main class="flex-1 flex overflow-hidden">
+
+    <!-- LINKS: MAILLISTE ─────────────────────────────────────────────────── -->
+    <aside class="w-64 shrink-0 flex flex-col border-r border-gray-200 bg-white overflow-hidden">
+      <!-- Posteingang-Header -->
+      <div class="px-3 py-2.5 border-b border-gray-100 bg-gray-50 flex items-center justify-between shrink-0">
+        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">Posteingang</span>
+        <span x-show="unreadCount > 0"
+              x-text="unreadCount"
+              class="text-xs bg-blue-700 text-white rounded-full px-1.5 py-0.5 font-semibold leading-none"></span>
+      </div>
+
+      <!-- Thread-Liste -->
+      <div class="flex-1 overflow-y-auto">
+        <!-- Leer -->
+        <div x-show="threads.length === 0" class="p-6 text-center text-gray-400 mt-6">
+          <svg class="w-10 h-10 mx-auto mb-2 opacity-30" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+              d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+          </svg>
+          <p class="text-sm">Noch keine Mails</p>
+          <p class="text-xs mt-1">Posten starten, um Mails zu erhalten</p>
+        </div>
+
+        <!-- Thread-Item -->
+        <template x-for="t in sortedThreads" :key="t.id">
+          <div @click="selectThread(t.id)"
+               class="relative border-b border-gray-100 cursor-pointer px-3 py-2.5 transition-colors"
+               :class="selectedThreadId === t.id
+                 ? 'bg-blue-50 border-l-[3px] border-l-blue-700 pl-[9px]'
+                 : 'hover:bg-gray-50'">
+            <!-- Online-Status-Punkt -->
+            <div class="absolute right-2.5 top-3 w-2 h-2 rounded-full"
+                 :class="statusDotClass(personaStatuses[t.persona_id] || t.online_status || 'grau')"></div>
+
+            <div class="flex items-start gap-2.5">
+              <!-- Avatar -->
+              <div class="w-9 h-9 rounded-full overflow-hidden shrink-0 mt-0.5 flex items-center justify-center text-xs font-bold"
+                   :style="avIsImg(t.persona_id) ? '' : `background:${avBg(t.persona_id)};color:${avFg(t.persona_id)}`">
+                <img x-show="avIsImg(t.persona_id)" :src="avSrc(t.persona_id)"
+                     class="w-full h-full object-cover" :alt="pName(t.persona_id)"
+                     @error="handleAvError(t.persona_id)">
+                <span x-show="!avIsImg(t.persona_id)" x-text="avInit(t.persona_id)"></span>
+              </div>
+
+              <div class="flex-1 min-w-0 pr-3">
+                <!-- Absender + Zeit -->
+                <div class="flex items-baseline justify-between gap-1">
+                  <span class="text-xs font-semibold text-gray-800 truncate"
+                        :class="isUnread(t) ? 'font-bold' : ''"
+                        x-text="pName(t.persona_id)"></span>
+                  <span class="text-xs text-gray-400 shrink-0" x-text="fTime(t.last_message_at)"></span>
+                </div>
+                <!-- Betreff -->
+                <div class="text-xs text-gray-700 truncate mt-0.5"
+                     :class="isUnread(t) ? 'font-semibold' : ''"
+                     x-text="t.subject"></div>
+                <!-- Preview -->
+                <div class="text-xs text-gray-400 truncate mt-0.5"
+                     x-text="preview(t)"></div>
+                <!-- Badge -->
+                <div class="mt-1 flex items-center gap-1">
+                  <span class="text-xs px-1.5 py-0.5 rounded-full font-medium"
+                        :class="t.status === 'closed' ? 'bg-gray-100 text-gray-500' : 'bg-blue-100 text-blue-700'"
+                        x-text="'Posten ' + t.posten_nr"></span>
+                  <span x-show="t.status === 'closed' && t.sabine_satisfied"
+                        class="text-xs text-emerald-600 font-medium">Zufrieden</span>
+                  <span x-show="t.status === 'closed' && !t.sabine_satisfied && t.posten_nr === 11"
+                        class="text-xs text-orange-500 font-medium">Ungelöst</span>
+                  <span x-show="t.status === 'closed' && t.posten_nr !== 11"
+                        class="text-xs text-gray-400">Abgeschlossen</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </aside>
+
+    <!-- MITTE: MAIL-VIEW ─────────────────────────────────────────────────── -->
+    <section class="flex-1 flex flex-col overflow-hidden bg-gray-50 min-w-0">
+
+      <!-- Kein Mail gewählt -->
+      <div x-show="!selThread" class="flex-1 flex items-center justify-center text-gray-400">
+        <div class="text-center">
+          <svg class="w-16 h-16 mx-auto mb-3 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1"
+              d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"/>
+          </svg>
+          <p class="text-sm">Wählen Sie eine Konversation aus</p>
+        </div>
+      </div>
+
+      <template x-if="selThread">
+        <div class="flex flex-col h-full">
+
+          <!-- Toolbar -->
+          <div class="shrink-0 px-4 py-2 border-b border-gray-200 bg-white flex items-center gap-2">
+            <button @click="showEscalation = true"
+                    class="flex items-center gap-1.5 text-xs text-gray-600 hover:text-gray-900 border border-gray-300 rounded px-2.5 py-1.5 hover:bg-gray-50 transition">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                  d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+              </svg>
+              An externe:n Berater:in weiterleiten
+            </button>
+            <div class="ml-auto flex items-center gap-2 text-xs text-gray-500">
+              <div class="w-2 h-2 rounded-full"
+                   :class="statusDotClass(personaStatuses[selThread.persona_id] || selThread.online_status || 'grau')"></div>
+              <span x-text="pName(selThread.persona_id)"></span>
+              <span x-show="selThread.status === 'closed'" class="italic">– Abgeschlossen</span>
+            </div>
+          </div>
+
+          <!-- Nachrichten -->
+          <div class="flex-1 overflow-y-auto px-4 py-4 space-y-3" x-ref="msgArea">
+            <!-- Subject-Header -->
+            <div class="bg-white border border-gray-200 rounded-lg p-4 shadow-sm">
+              <h2 class="font-semibold text-gray-900 text-base leading-snug" x-text="selThread.subject"></h2>
+              <div class="text-xs text-gray-500 mt-1 flex items-center gap-2">
+                <span>Posten <span x-text="selThread.posten_nr"></span></span>
+                <span x-show="selThread.sabine_satisfied" class="text-emerald-600 font-medium">Sabine Birrer zufrieden</span>
+              </div>
+            </div>
+
+            <template x-for="(msg, idx) in selThread.messages" :key="msg.id">
+              <div class="bg-white border border-gray-200 rounded-lg shadow-sm overflow-hidden">
+
+                <!-- Nachricht-Header: immer sichtbar, klickbar zum Ein/Ausklappen -->
+                <div class="px-4 py-2.5 bg-gray-50 msg-header-hover"
+                     :class="!isMsgLast(idx) ? 'cursor-pointer border-b border-gray-100' : 'border-b border-gray-100'"
+                     @click="!isMsgLast(idx) && toggleMsg(msg.id)">
+                  <div class="flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <!-- Avatar -->
+                      <template x-if="msg.sender !== 'student'">
+                        <div class="w-7 h-7 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-xs font-bold"
+                             :style="avIsImg(msg.sender) ? '' : `background:${avBg(msg.sender)};color:${avFg(msg.sender)}`">
+                          <img x-show="avIsImg(msg.sender)" :src="avSrc(msg.sender)"
+                               class="w-full h-full object-cover" :alt="pName(msg.sender)"
+                               @error="handleAvError(msg.sender)">
+                          <span x-show="!avIsImg(msg.sender)" x-text="avInit(msg.sender)"></span>
+                        </div>
+                      </template>
+                      <template x-if="msg.sender === 'student'">
+                        <div class="w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 text-white"
+                             :style="`background:${student?.brand_color_hex || '#1e3a8a'}`"
+                             x-text="(student?.vorname?.[0]||'') + (student?.nachname?.[0]||'')"></div>
+                      </template>
+
+                      <!-- Absender + Datum kompakt -->
+                      <div class="flex-1 min-w-0">
+                        <div class="flex items-baseline gap-2">
+                          <span class="text-sm font-semibold text-gray-900"
+                                x-text="msg.sender === 'student'
+                                  ? (student?.vorname + ' ' + student?.nachname)
+                                  : pName(msg.sender)"></span>
+                          <span x-show="msg.is_ai_generated" class="text-xs text-gray-400 italic">KI</span>
+                          <!-- Preview text wenn eingeklappt -->
+                          <span x-show="!isMsgExpanded(msg.id, idx)"
+                                class="text-xs text-gray-400 msg-preview"
+                                x-text="msg.body.replace(/\n/g,' ').substring(0, 80) + '…'"></span>
+                        </div>
+                        <!-- Von / An: nur wenn ausgeklappt -->
+                        <div x-show="isMsgExpanded(msg.id, idx)" class="text-xs text-gray-500 mt-0.5 space-y-0.5">
+                          <div>
+                            <span class="text-gray-400">Von:</span>
+                            <span class="ml-1" x-text="msg.sender === 'student'
+                              ? ((student?.vorname||'') + ' ' + (student?.nachname||'') + ' 〈' + (student?.firmenname||'') + '〉')
+                              : (pName(msg.sender) + ' 〈' + pEmail(msg.sender) + '〉')"></span>
+                          </div>
+                          <div>
+                            <span class="text-gray-400">An:</span>
+                            <span class="ml-1" x-text="msg.sender === 'student'
+                              ? (pName(selThread.persona_id) + ' 〈' + pEmail(selThread.persona_id) + '〉')
+                              : ((student?.vorname||'') + ' ' + (student?.nachname||'') + ' 〈' + (student?.firmenname||'') + '〉')"></span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Rechts: Datum + Collapse-Chevron -->
+                    <div class="flex items-center gap-2 shrink-0">
+                      <span class="text-xs text-gray-400" x-text="fDateTime(msg.sent_at)"></span>
+                      <svg x-show="!isMsgLast(idx)"
+                           class="w-4 h-4 text-gray-400 chevron-icon"
+                           :class="isMsgExpanded(msg.id, idx) ? 'open' : ''"
+                           fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
+                      </svg>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Body: nur wenn ausgeklappt -->
+                <div x-show="isMsgExpanded(msg.id, idx)">
+                  <div class="px-4 py-3 text-sm text-gray-800 leading-relaxed msg-body"
+                       x-html="renderMd(msg.body)"></div>
+                  <!-- Eskalations-Notiz -->
+                  <div x-show="msg.escalation_note"
+                       class="px-4 py-2 border-t border-orange-100 bg-orange-50 text-xs text-orange-700 flex items-start gap-1.5">
+                    <svg class="w-3.5 h-3.5 mt-0.5 shrink-0" fill="currentColor" viewBox="0 0 20 20">
+                      <path fill-rule="evenodd" d="M3 6a3 3 0 013-3h10a1 1 0 01.8 1.6L14.25 8l2.55 3.4A1 1 0 0116 13H6a1 1 0 00-1 1v3a1 1 0 11-2 0V6z" clip-rule="evenodd"/>
+                    </svg>
+                    <span><strong>Weitergeleitet:</strong> <span x-text="msg.escalation_note"></span></span>
+                  </div>
+                </div>
+
+              </div>
+            </template>
+
+            <!-- KI-Warteindikator -->
+            <div x-show="aiThinking" class="text-center text-sm text-gray-400 italic py-2 animate-pulse">
+              Antwort wird generiert…
+            </div>
+          </div>
+
+          <!-- Antwort-Bereich (Mail-Compose-Style) -->
+          <div x-show="selThread.status !== 'closed'"
+               class="shrink-0 border-t-2 border-gray-200 bg-white shadow-[0_-4px_12px_rgba(0,0,0,.04)]">
+
+            <!-- An / Betreff -->
+            <div class="px-4 pt-3 pb-2 border-b border-gray-100 space-y-1">
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-gray-400 font-semibold w-12 text-right shrink-0">An:</span>
+                <span class="text-gray-700 truncate"
+                      x-text="pName(selThread.persona_id) + ' 〈' + pEmail(selThread.persona_id) + '〉'"></span>
+              </div>
+              <div class="flex items-center gap-2 text-xs">
+                <span class="text-gray-400 font-semibold w-12 text-right shrink-0">Betreff:</span>
+                <span class="text-gray-600" x-text="'AW: ' + selThread.subject"></span>
+              </div>
+            </div>
+
+            <!-- Formatierungs-Toolbar -->
+            <div class="flex items-center gap-0.5 px-3 py-1.5 border-b border-gray-100 bg-gray-50">
+              <button @mousedown.prevent="fmtExec('bold')"
+                      class="fmt-btn font-bold" title="Fett (Strg+B)">B</button>
+              <button @mousedown.prevent="fmtExec('italic')"
+                      class="fmt-btn italic" title="Kursiv (Strg+I)">I</button>
+              <button @mousedown.prevent="fmtExec('underline')"
+                      class="fmt-btn underline" title="Unterstrichen (Strg+U)">U</button>
+              <div class="w-px h-4 bg-gray-200 mx-1.5"></div>
+              <button @mousedown.prevent="fmtExec('insertUnorderedList')"
+                      class="fmt-btn" title="Aufzählung">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 6h16M4 12h16M4 18h16"/>
+                </svg>
+              </button>
+              <button @mousedown.prevent="fmtExec('insertOrderedList')"
+                      class="fmt-btn" title="Nummerierte Liste">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M7 6h13M7 12h13M7 18h13M3 6h.01M3 12h.01M3 18h.01"/>
+                </svg>
+              </button>
+              <div class="flex-1"></div>
+              <!-- Anhang (ausgegraut) -->
+              <button disabled title="Anhang (nicht verfügbar)"
+                      class="fmt-btn opacity-30 cursor-not-allowed flex items-center gap-1 mr-1">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"/>
+                </svg>
+              </button>
+              <!-- Expand/Collapse Editor -->
+              <button @mousedown.prevent="composeExpanded = !composeExpanded; $nextTick(() => $refs.replyEditor?.focus())"
+                      :title="composeExpanded ? 'Eingabe verkleinern' : 'Eingabe vergrössern'"
+                      class="fmt-btn flex items-center gap-0.5 border border-gray-200"
+                      :class="composeExpanded ? 'bg-blue-50 text-blue-600 border-blue-200' : ''">
+                <!-- Expand icon -->
+                <svg x-show="!composeExpanded" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/>
+                </svg>
+                <!-- Collapse icon -->
+                <svg x-show="composeExpanded" class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M9 9V4.5M9 9H4.5M9 9L3.75 3.75M9 15v4.5M9 15H4.5M9 15l-5.25 5.25M15 9h4.5M15 9V4.5M15 9l5.25-5.25M15 15h4.5M15 15v4.5m0-4.5l5.25 5.25"/>
+                </svg>
+              </button>
+            </div>
+
+            <!-- Contenteditable-Editor (Höhe dynamisch) -->
+            <div contenteditable="true"
+                 x-ref="replyEditor"
+                 data-ph="Mail verfassen…"
+                 class="compose-editor px-4 py-3 text-sm text-gray-800 leading-relaxed"
+                 :style="composeExpanded
+                   ? 'min-height: 280px; max-height: 55vh;'
+                   : 'min-height: 130px; max-height: 220px;'"
+                 @keydown.ctrl.enter.prevent="sendReply()"
+                 @keydown.meta.enter.prevent="sendReply()"
+                 @keydown.ctrl.b.prevent="fmtExec('bold')"
+                 @keydown.ctrl.i.prevent="fmtExec('italic')"
+                 @keydown.ctrl.u.prevent="fmtExec('underline')"></div>
+
+            <!-- Footer -->
+            <div class="flex items-center justify-between px-4 py-2.5 border-t border-gray-100 bg-gray-50">
+              <span class="text-xs text-gray-400">Strg+B Fett · Strg+I Kursiv · Strg+Enter Senden</span>
+              <button @click="sendReply()"
+                      :disabled="sending"
+                      class="brand-btn text-white px-5 py-2 rounded-lg text-sm font-semibold transition disabled:opacity-40 flex items-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                    d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"/>
+                </svg>
+                <span x-show="!sending">Senden</span>
+                <span x-show="sending">Wird gesendet…</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Abgeschlossen-Banner -->
+          <div x-show="selThread.status === 'closed'"
+               class="shrink-0 border-t border-gray-200 bg-gray-50 px-4 py-3 text-center text-sm text-gray-500 italic">
+            Diese Konversation ist abgeschlossen.
+          </div>
+
+        </div>
+      </template>
+    </section>
+
+    <!-- RECHTS: MEIN BETRIEB ─────────────────────────────────────────────── -->
+    <aside class="w-72 shrink-0 flex flex-col border-l border-gray-200 bg-white overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-gray-100 bg-gray-50 shrink-0">
+        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">Mein Betrieb</span>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4">
+        <!-- Logo -->
+        <div class="text-center mb-5">
+          <div class="w-24 h-24 mx-auto rounded-xl border-2 border-dashed border-gray-200 overflow-hidden flex items-center justify-center bg-gray-50">
+            <img x-show="student?.logo_path" :src="student?.logo_path"
+                 class="w-full h-full object-contain" @error="$el.style.display='none'">
+            <svg x-show="!student?.logo_path" class="w-9 h-9 text-gray-300"
+                 fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5"
+                d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+            </svg>
+          </div>
+          <label class="mt-2 inline-block text-xs cursor-pointer hover:underline brand-text">
+            Logo hochladen
+            <input type="file" accept="image/jpeg,image/png" class="hidden" @change="uploadLogo($event)">
+          </label>
+        </div>
+
+        <!-- Editierbare Felder -->
+        <div class="space-y-3">
+          <template x-for="f in betriebFelder" :key="f.key">
+            <div>
+              <label class="block text-xs font-semibold text-gray-500 mb-1" x-text="f.label"></label>
+
+              <!-- Anzeige (klickbar) -->
+              <div x-show="editKey !== f.key"
+                   @click="startEdit(f.key)"
+                   class="text-sm text-gray-900 px-2.5 py-1.5 rounded-lg border border-transparent
+                          hover:border-gray-200 hover:bg-gray-50 cursor-pointer transition min-h-[34px] flex items-center gap-1.5">
+                <span x-show="f.type !== 'color' && f.key !== 'hauptmaschine_id'"
+                      x-text="student?.[f.key] || '—'"></span>
+                <span x-show="f.key === 'hauptmaschine_id'"
+                      x-text="maschineLabel(student?.hauptmaschine_id) || '—'"></span>
+                <template x-if="f.type === 'color'">
+                  <span class="flex items-center gap-1.5">
+                    <span class="inline-block w-5 h-5 rounded border border-gray-200 shrink-0"
+                          :style="`background:${student?.brand_color_hex || '#1e3a8a'}`"></span>
+                    <span x-text="student?.brand_color_hex || '—'" class="text-gray-500 text-xs font-mono"></span>
+                  </span>
+                </template>
+              </div>
+
+              <!-- Text / Zahl -->
+              <input x-show="editKey === f.key && (f.type === 'text' || f.type === 'number')"
+                     :type="f.type"
+                     x-model="editVal"
+                     @blur="saveEdit(f.key)"
+                     @keydown.enter.prevent="saveEdit(f.key)"
+                     @keydown.escape="editKey = ''"
+                     x-effect="editKey === f.key && f.type !== 'select' && f.type !== 'color' && $nextTick(() => $el.focus())"
+                     class="w-full text-sm border border-blue-400 rounded-lg px-2.5 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500">
+
+              <!-- Farbe -->
+              <input x-show="editKey === f.key && f.type === 'color'"
+                     type="color"
+                     x-model="editVal"
+                     @change="saveEdit(f.key)"
+                     @blur="saveEdit(f.key)"
+                     class="w-full h-9 rounded-lg border border-blue-400 cursor-pointer">
+
+              <!-- Maschine-Dropdown -->
+              <select x-show="editKey === f.key && f.key === 'hauptmaschine_id'"
+                      x-model="editVal"
+                      @change="saveEdit(f.key)"
+                      @blur="editKey = ''"
+                      class="w-full text-sm border border-blue-400 rounded-lg px-2.5 py-1.5 focus:outline-none">
+                <template x-for="m in maschinen" :key="m.id">
+                  <option :value="m.id" x-text="m.modell"></option>
+                </template>
+              </select>
+            </div>
+          </template>
+        </div>
+      </div>
+    </aside>
+
+  </main>
+</div><!-- end inbox -->
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     MODAL: POSTEN WÄHLEN
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="showPostenModal" x-cloak
+     @click.self="showPostenModal = false"
+     class="fixed inset-0 bg-black/50 z-40 flex items-start justify-end pt-16 pr-4">
+  <div class="bg-white rounded-xl shadow-2xl w-[400px] max-h-[80vh] flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
+      <h2 class="font-bold text-gray-900">Posten wählen</h2>
+      <button @click="showPostenModal = false" class="text-gray-400 hover:text-gray-700 p-1 rounded transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+    <div class="overflow-y-auto p-3 space-y-1.5">
+      <template x-for="p in POSTEN" :key="p.nr">
+        <div class="flex items-start gap-3 p-3 rounded-xl border transition"
+             :class="postenCardClass(p.nr)">
+          <div class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold shrink-0"
+               :class="postenBadgeClass(p.nr)"
+               x-text="p.nr"></div>
+          <div class="flex-1 min-w-0">
+            <div class="text-sm font-semibold text-gray-900" x-text="p.title"></div>
+            <div class="text-xs text-gray-500 mt-0.5 leading-snug" x-text="p.desc"></div>
+          </div>
+          <div class="shrink-0 flex items-center">
+            <button x-show="!postenGestartet(p.nr) && !p.auto"
+                    @click="startePosten(p.nr)"
+                    :disabled="loading"
+                    class="brand-btn text-white text-xs px-2.5 py-1 rounded font-semibold disabled:opacity-50 transition">
+              Starten
+            </button>
+            <span x-show="postenAbgeschlossen(p.nr)" class="text-xs text-emerald-600 font-semibold">Erledigt</span>
+            <span x-show="postenGestartet(p.nr) && !postenAbgeschlossen(p.nr)"
+                  class="text-xs text-blue-600 font-semibold">Aktiv</span>
+            <span x-show="p.auto && !postenGestartet(p.nr)" class="text-xs text-gray-400">Automatisch</span>
+          </div>
+        </div>
+      </template>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     MODAL: ADRESSBUCH / NEUE MAIL
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="showAdressbuch" x-cloak
+     @click.self="showAdressbuch = false; composeTo = null"
+     class="fixed inset-0 bg-black/50 z-40 flex items-center justify-center">
+  <div class="bg-white rounded-xl shadow-2xl w-[520px] max-h-[80vh] flex flex-col overflow-hidden">
+    <div class="flex items-center justify-between px-5 py-4 border-b border-gray-100 shrink-0">
+      <h2 class="font-bold text-gray-900">
+        <span x-show="!composeTo">Neue Mail – Empfänger:in wählen</span>
+        <span x-show="composeTo">Neue Mail verfassen</span>
+      </h2>
+      <button @click="showAdressbuch = false; composeTo = null"
+              class="text-gray-400 hover:text-gray-700 p-1 rounded transition">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Persona-Auswahl -->
+    <template x-if="!composeTo">
+      <div class="overflow-y-auto p-3 space-y-1">
+        <template x-for="p in personas" :key="p.id">
+          <div @click="composeTo = p.id; composeSubject = ''"
+               class="flex items-center gap-3 p-2.5 rounded-xl hover:bg-gray-50 cursor-pointer border border-transparent hover:border-gray-200 transition">
+            <div class="w-10 h-10 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-sm font-bold"
+                 :style="avIsImg(p.id) ? '' : `background:${avBg(p.id)};color:${avFg(p.id)}`">
+              <img x-show="avIsImg(p.id)" :src="avSrc(p.id)"
+                   class="w-full h-full object-cover" :alt="pName(p.id)"
+                   @error="handleAvError(p.id)">
+              <span x-show="!avIsImg(p.id)" x-text="avInit(p.id)"></span>
+            </div>
+            <div class="flex-1 min-w-0">
+              <div class="text-sm font-semibold text-gray-900"
+                   x-text="p.vorname + ' ' + p.nachname"></div>
+              <div class="text-xs text-gray-500"
+                   x-text="p.firma + ' – ' + p.funktion"></div>
+            </div>
+            <div class="w-2.5 h-2.5 rounded-full shrink-0"
+                 :class="statusDotClass(personaStatuses[p.id] || 'grau')"></div>
+          </div>
+        </template>
+      </div>
+    </template>
+
+    <!-- Compose-Formular -->
+    <template x-if="composeTo">
+      <div class="p-5 space-y-3 overflow-y-auto">
+        <!-- Empfänger-Anzeige -->
+        <div class="flex items-center gap-2.5 p-2.5 bg-gray-50 rounded-xl">
+          <div class="w-9 h-9 rounded-full overflow-hidden shrink-0 flex items-center justify-center text-sm font-bold"
+               :style="avIsImg(composeTo) ? '' : `background:${avBg(composeTo)};color:${avFg(composeTo)}`">
+            <img x-show="avIsImg(composeTo)" :src="avSrc(composeTo)"
+                 class="w-full h-full object-cover" :alt="pName(composeTo)"
+                 @error="handleAvError(composeTo)">
+            <span x-show="!avIsImg(composeTo)" x-text="avInit(composeTo)"></span>
+          </div>
+          <div class="flex-1">
+            <div class="text-sm font-semibold" x-text="pName(composeTo)"></div>
+            <div class="text-xs text-gray-400" x-text="pEmail(composeTo)"></div>
+          </div>
+          <button @click="composeTo = null" class="text-xs text-gray-500 hover:text-gray-700 px-2 py-1 rounded hover:bg-gray-200 transition">
+            Ändern
+          </button>
+        </div>
+        <!-- Betreff -->
+        <div class="border border-gray-300 rounded-lg overflow-hidden focus-within:border-blue-500 focus-within:ring-1 focus-within:ring-blue-500 transition">
+          <div class="flex items-center gap-2 px-3 py-2 border-b border-gray-200 bg-gray-50">
+            <span class="text-xs font-semibold text-gray-400 w-12 text-right shrink-0">Betreff:</span>
+            <input x-model="composeSubject" type="text"
+                   class="flex-1 text-sm focus:outline-none bg-transparent"
+                   placeholder="Betreff der Mail">
+          </div>
+          <!-- Compose-Toolbar -->
+          <div class="flex items-center gap-0.5 px-2 py-1 border-b border-gray-100 bg-gray-50">
+            <button @mousedown.prevent="fmtExec('bold')"    class="fmt-btn font-bold" title="Fett">B</button>
+            <button @mousedown.prevent="fmtExec('italic')"  class="fmt-btn italic"    title="Kursiv">I</button>
+            <button @mousedown.prevent="fmtExec('underline')" class="fmt-btn underline" title="Unterstrichen">U</button>
+            <div class="w-px h-4 bg-gray-200 mx-1"></div>
+            <button @mousedown.prevent="fmtExec('insertUnorderedList')" class="fmt-btn" title="Liste">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
+              </svg>
+            </button>
+          </div>
+          <!-- Contenteditable Body -->
+          <div contenteditable="true"
+               x-ref="composeEditor"
+               data-ph="Nachricht verfassen…"
+               class="compose-editor px-3 py-2.5 text-sm text-gray-800 leading-relaxed"
+               @keydown.ctrl.enter.prevent="sendNewMail()"
+               @keydown.ctrl.b.prevent="fmtExec('bold')"
+               @keydown.ctrl.i.prevent="fmtExec('italic')"></div>
+        </div>
+        <div x-show="err" x-text="err" class="text-red-600 text-sm bg-red-50 rounded-lg px-3 py-2"></div>
+        <div class="flex justify-end gap-2">
+          <button @click="showAdressbuch = false; composeTo = null"
+                  class="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg transition">Abbrechen</button>
+          <button @click="sendNewMail()"
+                  :disabled="sending || !composeBody.trim() || !composeSubject.trim()"
+                  class="brand-btn text-white px-5 py-2 rounded-lg text-sm font-semibold disabled:opacity-40 transition">
+            <span x-show="!sending">Senden</span>
+            <span x-show="sending">Wird gesendet…</span>
+          </button>
+        </div>
+      </div>
+    </template>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     MODAL: ESKALATION
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="showEscalation" x-cloak
+     @click.self="showEscalation = false"
+     class="fixed inset-0 bg-black/50 z-40 flex items-center justify-center">
+  <div class="bg-white rounded-xl shadow-2xl w-[440px]">
+    <div class="px-5 py-4 border-b border-gray-100">
+      <h2 class="font-bold text-gray-900">An externe:n Berater:in weiterleiten</h2>
+      <p class="text-sm text-gray-500 mt-0.5">Was möchten Sie besprechen? (Pflichtfeld)</p>
+    </div>
+    <div class="p-5 space-y-3">
+      <textarea x-model="escalNote" rows="3"
+                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500"
+                placeholder="z.B. Ich bin unsicher, wie ich auf die Farbreklamation reagieren soll…"></textarea>
+      <div class="flex justify-end gap-2">
+        <button @click="showEscalation = false"
+                class="px-4 py-2 text-sm text-gray-600 hover:bg-gray-100 rounded-lg transition">Abbrechen</button>
+        <button @click="sendEscalation()"
+                :disabled="!escalNote.trim()"
+                class="bg-orange-500 hover:bg-orange-600 text-white px-5 py-2 rounded-lg text-sm font-semibold disabled:opacity-40 transition">
+          Weiterleiten
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     ALPINE.JS KOMPONENTE
+═══════════════════════════════════════════════════════════════════════════ -->
+<script>
+document.addEventListener('alpine:init', () => {
+  Alpine.data('werkstatt', () => ({
+
+    // ── Konstanten ──────────────────────────────────────────────────────
+    API: 'api/api.php',
+
+    POSTEN: [
+      { nr:  1, title: 'Firmengründung',     desc: 'Begrüssungsmail vom Gewerbeverein — automatisch nach Setup',         auto: true  },
+      { nr:  2, title: 'Organigramm',         desc: 'Webagentur fragt nach Firmenbeschrieb für Ihre Website'                        },
+      { nr:  4, title: 'Platzkostenrechnung', desc: 'Technische Daten Ihrer Hauptmaschine beim Vertreter anfragen'                   },
+      { nr:  6, title: 'Offerte',             desc: 'Offerte für 5\'000 Flyer A5 für Pro Senectute Luzern erstellen'                 },
+      { nr:  8, title: 'Konkurrenzangebot',   desc: 'Online-Druckerei bietet ein günstigeres Alternativangebot an'                   },
+      { nr:  9, title: 'Papierpreise',        desc: 'Aktuelle Papierpreisliste beim Lieferanten einholen'                            },
+      { nr: 11, title: 'Reklamation',         desc: 'Kundin reklamiert Farbabweichung — drei Themen fachlich erklären'               },
+      { nr: 12, title: 'Maschinenangebote',   desc: 'Zwei Maschinenvertreter unterbreiten Erweiterungsangebote'                      },
+    ],
+
+    betriebFelder: [
+      { key: 'firmenname',        label: 'Firmenname',          type: 'text'   },
+      { key: 'standort',          label: 'Standort',            type: 'text'   },
+      { key: 'hauptmaschine_id',  label: 'Hauptmaschine',       type: 'select' },
+      { key: 'mitarbeiter_count', label: 'Mitarbeitende',       type: 'number' },
+      { key: 'hourly_rate',       label: 'Stundenansatz (CHF)', type: 'number' },
+      { key: 'brand_color_hex',   label: 'Hausfarbe',           type: 'color'  },
+    ],
+
+    // Persona-Maschinen-Zuordnung für manuelle Threads
+    MANUAL_POSTEN: {
+      markus_steiner: 4, andrea_buehler: 4, jasmin_kuhn: 4, pascal_roth: 4,
+      roger_haefliger: 9,
+    },
+
+    // ── Auth & Student ──────────────────────────────────────────────────
+    token:   localStorage.getItem('wm_token') || '',
+    student: null,
+    lf: { classId: '', vorname: '', nachname: '' },
+    sf: { firmenname: '', standort: '', hauptmaschine_id: '',
+          mitarbeiter: 8, hourlyRate: 120, brandColor: '#1e3a8a',
+          logoFile: null, logoPreview: '' },
+    setupStep: 1,
+
+    WIZARD_STEPS: [
+      { title: 'Schritt 1 – Firmenname' },
+      { title: 'Schritt 2 – Standort' },
+      { title: 'Schritt 3 – Logo hochladen' },
+      { title: 'Schritt 4 – Hausfarbe' },
+      { title: 'Schritt 5 – Hauptmaschine' },
+      { title: 'Schritt 6 – Firmendaten' },
+      { title: 'Schritt 7 – Bestätigung' },
+    ],
+
+    // ── Mail-Daten ──────────────────────────────────────────────────────
+    threads:        [],
+    personaStatuses: {},
+    postenStatus:   [],
+    selectedThreadId: null,
+    reply: '',
+    expandedMsgs: {},      // { msgId: bool } — welche Nachrichten ausgeklappt sind
+    composeExpanded: false, // Compose-Bereich vergrössert
+
+    // ── Compose ─────────────────────────────────────────────────────────
+    composeTo:      null,
+    composeSubject: '',
+    composeBody:    '',
+
+    // ── Modals ───────────────────────────────────────────────────────────
+    showPostenModal: false,
+    showAdressbuch:  false,
+    showEscalation:  false,
+    escalNote: '',
+
+    // ── Mein-Betrieb-Edit ────────────────────────────────────────────────
+    editKey: '',
+    editVal: '',
+
+    // ── Stammdaten ───────────────────────────────────────────────────────
+    personas: [],
+    maschinen: [],
+    avatarErrors: {}, // { personaId: true } wenn Bild nicht ladbar
+
+    // ── UI-Status ────────────────────────────────────────────────────────
+    view:      'login',
+    loading:   false,
+    sending:   false,
+    aiThinking: false,
+    err: '',
+
+    // ── Initialisierung ──────────────────────────────────────────────────
+    async init() {
+      // Stammdaten laden
+      const [pd, md] = await Promise.all([
+        fetch('content/personas.json').then(r => r.json()).catch(() => ({ personas: [] })),
+        fetch('content/maschinen.json').then(r => r.json()).catch(() => ({ maschinen: [] })),
+      ]);
+      this.personas = pd.personas || [];
+      this.maschinen = md.maschinen || [];
+
+      // Auto-Login aus localStorage
+      if (this.token) {
+        try {
+          await this.ladeMails();
+          this.view = 'inbox';
+        } catch {
+          localStorage.removeItem('wm_token');
+          this.token = '';
+        }
+      }
+    },
+
+    // ── Login ────────────────────────────────────────────────────────────
+    async login() {
+      if (this.loading) return;
+      this.loading = true; this.err = '';
+      try {
+        const r = await this.api('login', {
+          class_id: this.lf.classId,
+          vorname:  this.lf.vorname,
+          nachname: this.lf.nachname,
+        });
+        this.token = r.token;
+        localStorage.setItem('wm_token', r.token);
+        if (!r.setup_complete) {
+          this.setupStep = 1;
+          this.view = 'setup';
+        } else {
+          await this.ladeMails();
+          this.view = 'inbox';
+        }
+      } catch(e) { this.err = e.message; }
+      finally { this.loading = false; }
+    },
+
+    // ── Wizard-Navigation ────────────────────────────────────────────────
+    wizardNext() {
+      this.err = '';
+      if (this.setupStep === 1 && this.sf.firmenname.trim().length < 2) {
+        this.err = 'Bitte einen Firmennamen eingeben (mindestens 2 Zeichen).'; return;
+      }
+      if (this.setupStep === 2 && this.sf.standort.trim().length < 2) {
+        this.err = 'Bitte einen Standort eingeben.'; return;
+      }
+      if (this.setupStep === 5 && !this.sf.hauptmaschine_id) {
+        this.err = 'Bitte eine Hauptmaschine auswählen.'; return;
+      }
+      this.setupStep = Math.min(this.setupStep + 1, 7);
+    },
+
+    wizardBack() {
+      this.err = '';
+      this.setupStep = Math.max(this.setupStep - 1, 1);
+    },
+
+    setLogoPreview(event) {
+      this.err = '';
+      const file = event.target.files?.[0];
+      if (!file) return;
+      if (file.size > 1_048_576) {
+        this.err = 'Logo ist zu gross (max. 1 MB).'; return;
+      }
+      this.sf.logoFile = file;
+      const reader = new FileReader();
+      reader.onload = (e) => { this.sf.logoPreview = e.target.result; };
+      reader.readAsDataURL(file);
+    },
+
+    fmtChf(n) {
+      return n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, "'");
+    },
+
+    async submitSetup() {
+      if (this.loading) return;
+      if (!this.sf.firmenname || !this.sf.standort || !this.sf.hauptmaschine_id) {
+        this.err = 'Bitte alle Pflichtfelder ausfüllen.'; return;
+      }
+      this.loading = true; this.err = '';
+      try {
+        await this.api('setup', {
+          token: this.token,
+          firmenname:        this.sf.firmenname,
+          standort:          this.sf.standort,
+          hauptmaschine_id:  this.sf.hauptmaschine_id,
+          brand_color_hex:   this.sf.brandColor,
+          mitarbeiter_count: this.sf.mitarbeiter,
+          hourly_rate:       this.sf.hourlyRate,
+        });
+        if (this.sf.logoFile) await this.ladeLogo(this.sf.logoFile);
+        await this.ladeMails();
+        this.view = 'inbox';
+      } catch(e) { this.err = e.message; }
+      finally { this.loading = false; }
+    },
+
+    // ── Mails ────────────────────────────────────────────────────────────
+    async ladeMails() {
+      const r = await this.api('get-mails', { token: this.token });
+      this.threads         = r.threads || [];
+      this.personaStatuses = r.persona_statuses || {};
+      this.postenStatus    = r.posten_status || [];
+      if (r.student) {
+        this.student = r.student;
+        document.documentElement.style.setProperty('--brand', r.student.brand_color_hex || '#1e3a8a');
+        document.title = r.student.firmenname + ' – Postfach';
+      }
+    },
+
+    selectThread(id) {
+      this.selectedThreadId = id;
+      this.expandedMsgs = {};     // Beim Thread-Wechsel State zurücksetzen
+      this.composeExpanded = false;
+      this.$nextTick(() => {
+        if (this.$refs.replyEditor) this.$refs.replyEditor.innerHTML = '';
+        const el = this.$refs.msgArea;
+        if (el) el.scrollTop = el.scrollHeight;
+      });
+    },
+
+    // ── Nachricht Ein/Ausklappen ────────────────────────────────────────────
+    isMsgLast(idx) {
+      return idx === (this.selThread?.messages?.length ?? 0) - 1;
+    },
+    isMsgExpanded(msgId, idx) {
+      // Letztes Mail immer ausgeklappt; andere: explizit gesetzt oder Standard eingeklappt
+      if (this.isMsgLast(idx)) return true;
+      return this.expandedMsgs[msgId] ?? false;
+    },
+    toggleMsg(msgId) {
+      this.expandedMsgs = { ...this.expandedMsgs, [msgId]: !this.expandedMsgs[msgId] };
+    },
+
+    // ── Formatierungs-Toolbar ──────────────────────────────────────────────
+    fmtExec(cmd) {
+      document.execCommand(cmd, false, null);
+      // Fokus bleibt im aktiven Editor
+      const active = document.activeElement;
+      if (active?.contentEditable === 'true') active.focus();
+      else this.$refs.replyEditor?.focus();
+    },
+
+    async sendReply() {
+      if (this.sending || !this.selThread) return;
+      const editor = this.$refs.replyEditor;
+      const text = editor?.innerText?.trim() || '';
+      if (!text) return;
+
+      this.sending = true; this.aiThinking = true; this.err = '';
+      try {
+        await this.api('send-mail', {
+          token: this.token, thread_id: this.selectedThreadId, body: text,
+        });
+        if (editor) editor.innerHTML = '';
+        await this.ladeMails();
+        this.$nextTick(() => { const el = this.$refs.msgArea; if (el) el.scrollTop = el.scrollHeight; });
+      } catch(e) { this.err = e.message; }
+      finally { this.sending = false; this.aiThinking = false; }
+    },
+
+    async sendNewMail() {
+      if (this.sending || !this.composeTo) return;
+      const editor = this.$refs.composeEditor;
+      const text = editor?.innerText?.trim() || '';
+      if (!text || !this.composeSubject.trim()) return;
+      const posten = this.MANUAL_POSTEN[this.composeTo];
+      if (!posten) {
+        this.err = 'Für diese Person können Sie keine neue Mail starten. Nutzen Sie «Posten wählen».';
+        return;
+      }
+      this.sending = true; this.aiThinking = true; this.err = '';
+      try {
+        const r = await this.api('send-mail', {
+          token: this.token, new_thread: true,
+          persona_id: this.composeTo, posten_nr: posten,
+          subject: this.composeSubject,
+          body: text,
+        });
+        if (editor) editor.innerHTML = '';
+        await this.ladeMails();
+        this.showAdressbuch = false; this.composeTo = null; this.composeSubject = '';
+        if (r.thread_id) this.selectThread(r.thread_id);
+      } catch(e) { this.err = e.message; }
+      finally { this.sending = false; this.aiThinking = false; }
+    },
+
+    // ── Posten ───────────────────────────────────────────────────────────
+    async startePosten(nr) {
+      if (this.loading) return;
+      this.loading = true; this.err = '';
+      try {
+        await this.api('start-posten', { token: this.token, posten_nr: nr });
+        await this.ladeMails();
+        this.showPostenModal = false;
+        const t = this.threads.find(t => t.posten_nr === nr);
+        if (t) this.selectThread(t.id);
+      } catch(e) { this.err = e.message; }
+      finally { this.loading = false; }
+    },
+
+    postenGestartet(nr)     { return this.postenStatus.some(p => p.posten_nr === nr); },
+    postenAbgeschlossen(nr) { return this.postenStatus.some(p => p.posten_nr === nr && p.status === 'completed'); },
+
+    postenCardClass(nr) {
+      if (this.postenAbgeschlossen(nr)) return 'border-emerald-200 bg-emerald-50';
+      if (this.postenGestartet(nr))     return 'border-blue-200 bg-blue-50';
+      return 'border-gray-200 hover:border-gray-300 hover:bg-gray-50';
+    },
+    postenBadgeClass(nr) {
+      if (this.postenAbgeschlossen(nr)) return 'bg-emerald-100 text-emerald-700';
+      if (this.postenGestartet(nr))     return 'bg-blue-100 text-blue-700';
+      return 'bg-gray-100 text-gray-500';
+    },
+
+    // ── Eskalation ───────────────────────────────────────────────────────
+    async sendEscalation() {
+      if (!this.escalNote.trim() || !this.selThread) return;
+      try {
+        await this.api('send-mail', {
+          token: this.token,
+          thread_id: this.selThread.id,
+          body: '[Weitergeleitet] ' + this.escalNote,
+        });
+        await this.ladeMails();
+        this.showEscalation = false; this.escalNote = '';
+      } catch(e) { this.err = e.message; }
+    },
+
+    // ── Logo-Upload ──────────────────────────────────────────────────────
+    async uploadLogo(event) {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      await this.ladeLogo(file);
+    },
+    async ladeLogo(file) {
+      const fd = new FormData();
+      fd.append('token', this.token);
+      fd.append('logo', file);
+      const r = await fetch(this.API + '?action=upload-logo', { method: 'POST', body: fd });
+      const d = await r.json();
+      if (d.error) throw new Error(d.error);
+      await this.ladeMails();
+    },
+
+    // ── Mein-Betrieb-Edit ────────────────────────────────────────────────
+    startEdit(key) {
+      this.editKey = key;
+      this.editVal = this.student?.[key] || '';
+    },
+    async saveEdit(key) {
+      if (!this.editKey || !this.student) return;
+      this.student[key] = this.editVal;
+      this.editKey = '';
+      if (key === 'brand_color_hex') {
+        document.documentElement.style.setProperty('--brand', this.editVal);
+      }
+      try {
+        await this.api('setup', {
+          token:            this.token,
+          firmenname:       this.student.firmenname,
+          standort:         this.student.standort,
+          hauptmaschine_id: this.student.hauptmaschine_id,
+          brand_color_hex:  this.student.brand_color_hex,
+          mitarbeiter_count: this.student.mitarbeiter_count,
+          hourly_rate:      this.student.hourly_rate,
+        });
+      } catch(e) { console.warn('Feld-Speichern fehlgeschlagen:', e.message); }
+    },
+    maschineLabel(id) {
+      return this.maschinen.find(m => m.id === id)?.modell || id || '—';
+    },
+
+    // ── Computed ─────────────────────────────────────────────────────────
+    get selThread() {
+      return this.threads.find(t => t.id === this.selectedThreadId) || null;
+    },
+    get sortedThreads() {
+      return [...this.threads].sort((a, b) =>
+        new Date(b.last_message_at) - new Date(a.last_message_at));
+    },
+    get unreadCount() {
+      return this.threads.filter(t => this.isUnread(t)).length;
+    },
+    isUnread(t) {
+      const last = t.messages?.[t.messages.length - 1];
+      return last && last.sender !== 'student';
+    },
+    preview(t) {
+      const last = t.messages?.[t.messages.length - 1];
+      return (last?.body || '').replace(/\n+/g, ' ').substring(0, 90);
+    },
+
+    // ── Persona-Hilfsfunktionen ───────────────────────────────────────────
+    pOf(id)    { return this.personas.find(p => p.id === id) || null; },
+    pName(id)  { const p = this.pOf(id); return p ? p.vorname + ' ' + p.nachname : id; },
+    pFirma(id) { return this.pOf(id)?.firma || ''; },
+    pEmail(id) {
+      const raw      = this.pOf(id)?.mailadresse_anzeige || '';
+      const standort = this.student?.standort || '';
+      const slug     = standort.toLowerCase().replace(/[\s.,]+/g, '-').replace(/-{2,}/g, '-');
+      return raw.replace(/\{standort\}/g, standort).replace(/\{standort_slug\}/g, slug);
+    },
+
+    avParse(id) {
+      const p = this.pOf(id);
+      const path = p?.avatar_path || '';
+      // Echtes Bild (content/avatars/...)
+      if (path && !path.startsWith('initials://')) {
+        const fb = p?.avatar_fallback || '';
+        const m = fb.match(/^initials:\/\/([A-Z]+)\?bg=([^&]+)&fg=(.+)$/);
+        const ini = m?.[1] || ((p?.vorname?.[0]||'') + (p?.nachname?.[0]||'')).toUpperCase();
+        return { isImg: true, src: path, i: ini, bg: m?.[2] || '#6b7280', fg: m?.[3] || '#fff' };
+      }
+      // Initialen-URL
+      const m = path.match(/^initials:\/\/([A-Z]+)\?bg=([^&]+)&fg=(.+)$/);
+      return m ? { isImg: false, i: m[1], bg: m[2], fg: m[3] }
+               : { isImg: false, i: '?', bg: '#6b7280', fg: '#fff' };
+    },
+    avIsImg(id) { return this.avParse(id).isImg && !this.avatarErrors[id]; },
+    avSrc(id)   { return this.avParse(id).src || ''; },
+    avInit(id)  { return this.avParse(id).i;  },
+    avBg(id)    { return this.avParse(id).bg; },
+    avFg(id)    { return this.avParse(id).fg; },
+    handleAvError(id) {
+      this.avatarErrors = { ...this.avatarErrors, [id]: true };
+    },
+
+    // ── Online-Status ─────────────────────────────────────────────────────
+    statusDotClass(s) {
+      return { gruen: 'bg-green-500', gelb: 'bg-yellow-400', grau: 'bg-gray-300' }[s] || 'bg-gray-300';
+    },
+
+    // ── Formatierung ──────────────────────────────────────────────────────
+    fTime(dt) {
+      if (!dt) return '';
+      const d = new Date(dt.includes('T') ? dt : dt + 'Z');
+      const now = new Date();
+      if (d.toDateString() === now.toDateString())
+        return d.toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+      return d.toLocaleDateString('de-CH', { day: '2-digit', month: '2-digit' });
+    },
+    fDateTime(dt) {
+      if (!dt) return '';
+      const d = new Date(dt.includes('T') ? dt : dt + 'Z');
+      return d.toLocaleString('de-CH', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+    },
+    renderMd(text) {
+      if (!text) return '';
+      return text
+        .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+        .replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>')
+        .replace(/\*(.*?)\*/g,'<em>$1</em>')
+        .replace(/\\n/g,'<br>')   // literal \n (zwei Zeichen, aus DB-Altdaten)
+        .replace(/\n/g,'<br>');   // echte Newlines (nach PHP-Fix)
+    },
+
+    // ── HTTP-Hilfsfunktion ────────────────────────────────────────────────
+    async api(action, data) {
+      const r = await fetch(this.API + '?action=' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+      });
+      const json = await r.json();
+      if (json.error) throw new Error(json.error);
+      return json;
+    },
+
+  })); // end Alpine.data
+}); // end alpine:init
+</script>
+
+</body>
+</html>

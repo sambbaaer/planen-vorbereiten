@@ -1,0 +1,48 @@
+{
+  "version": "2026-05-04",
+  "teacher_auth": {
+    "recommended_mode": "class_scoped_password",
+    "description": "Die Lehrperson setzt pro Klasse beim Erstellen ein eigenes Passwort. Im Backend wird nur ein Passwort-Hash gespeichert.",
+    "storage_field": "classes.teacher_password_hash",
+    "hashing": "password_hash mit PASSWORD_DEFAULT",
+    "fallback_mode": "config.php fuer globales Notfall-Adminpasswort nur fuer Entwicklung"
+  },
+  "class_id_format": {
+    "recommended_pattern": "BBZB-MT-YYYYX",
+    "example": "BBZB-MT-2026A",
+    "rules": [
+      "Schule als Prefix: BBZB",
+      "Beruf als Kurzform: MT",
+      "Vierstelliges Jahr",
+      "Ein Klassenbuchstabe am Schluss"
+    ]
+  },
+  "gemini_api_key": {
+    "source": "Google AI Studio",
+    "entry_point": "Admin-Oberfläche pro Klasse",
+    "storage": "classes.gemini_api_key",
+    "status": "manuell_einzutragen",
+    "notes": [
+      "API-Key nie ins Git-Repo committen",
+      "SQLite-Datei darf nicht öffentlich erreichbar sein",
+      "Bei Klassenwechsel kann derselbe Key weiterverwendet oder ersetzt werden"
+    ]
+  },
+  "db_protection": {
+    "db_directory": "/db/",
+    "recommended_htaccess": [
+      "Require all denied"
+    ],
+    "additional_notes": [
+      "Falls der Hoster Require all denied nicht erlaubt, Zugriff alternativ via Deny from all oder Webserver-Konfiguration blockieren.",
+      "Uploads und DB nie unter einer frei indexierbaren URL ablegen."
+    ]
+  },
+  "admin_bootstrap_checklist": [
+    "Klassen-ID festlegen",
+    "Lehrperson-Passwort setzen",
+    "Gemini-API-Key in Admin-Maske eintragen",
+    "DB-Zugriff mit .htaccess pruefen",
+    "Test-Login mit einer Test-Lernenden durchfuehren"
+  ]
+}

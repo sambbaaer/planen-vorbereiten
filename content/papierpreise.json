@@ -1,0 +1,40 @@
+{
+  "version": "2026-05-04",
+  "preisstand": "2026",
+  "preise_2026": [
+    {
+      "sorte": "Bilderdruck matt",
+      "grammatur": "115 g/m2",
+      "format": "70x100 cm",
+      "preis_pro_100kg_chf": 295
+    },
+    {
+      "sorte": "Bilderdruck matt",
+      "grammatur": "135 g/m2",
+      "format": "70x100 cm",
+      "preis_pro_100kg_chf": 305
+    },
+    {
+      "sorte": "Bilderdruck matt",
+      "grammatur": "170 g/m2",
+      "format": "70x100 cm",
+      "preis_pro_100kg_chf": 320
+    },
+    {
+      "sorte": "Bilderdruck glänzend",
+      "grammatur": "135 g/m2",
+      "format": "70x100 cm",
+      "preis_pro_100kg_chf": 310
+    },
+    {
+      "sorte": "Bilderdruck glänzend",
+      "grammatur": "170 g/m2",
+      "format": "70x100 cm",
+      "preis_pro_100kg_chf": 325
+    }
+  ],
+  "rabatt_ab_kg": 500,
+  "rabatt_prozent": 5,
+  "lieferzeit_werktage": 3,
+  "antwort_text": "Sehr geehrte:r {vorname} {nachname}\\n\\nVielen Dank für Ihre Anfrage. Anbei unsere aktuellen Listenpreise für gestrichene Bilderdruckpapiere (Stand 2026):\\n\\n[Tabelle wird vom System generiert]\\n\\nBei Bestellungen ab 500 kg gewähren wir einen Rabatt von 5%. Lieferung innerhalb der Schweiz innert 3 Werktagen.\\n\\nFreundliche Grüsse\\nRoger Häfliger\\nPapyrus Schweiz"
+}

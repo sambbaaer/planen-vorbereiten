@@ -1,0 +1,55 @@
+{
+  "version": "2026-05-04",
+  "orthografie_regeln": [
+    "Immer ss statt ß",
+    "Waehrung als CHF schreiben",
+    "Tausender mit Hochkomma formatieren, zum Beispiel CHF 1'850",
+    "Schweizer Hochdeutsch verwenden, kein Schweizerdeutsch im Fliesstext"
+  ],
+  "bevorzugte_begriffe": [
+    {
+      "begriff": "Offerte",
+      "anstatt": "Angebot",
+      "kontext": "Druckereikontext und kaufmaennischer Schriftverkehr"
+    },
+    {
+      "begriff": "Spedition",
+      "anstatt": "Versand",
+      "kontext": "Logistik und Lieferung"
+    },
+    {
+      "begriff": "Auftrag erteilen",
+      "anstatt": "beauftragen",
+      "kontext": "Kundenseitige Zusage"
+    },
+    {
+      "begriff": "Werktage",
+      "anstatt": "Arbeitstage",
+      "kontext": "Lieferfristen"
+    }
+  ],
+  "format_beispiele": {
+    "preis": "CHF 1'850",
+    "lieferfrist": "5 Werktage",
+    "mwst": "MwSt. 8.1%"
+  },
+  "grussformeln": {
+    "eroeffnung": [
+      "Grüezi",
+      "Ciao"
+    ],
+    "abschluss": [
+      "Gruess",
+      "Eh liebe Gruess",
+      "Liebe Grüsse",
+      "Freundliche Grüsse",
+      "Beste Grüsse"
+    ]
+  },
+  "ui_review_checklist": [
+    "Alle Buttons und Meldungen auf ss statt ß pruefen",
+    "Kaufmaennische Begriffe auf Schweizer Standard pruefen",
+    "Preisformate auf CHF mit Hochkomma pruefen",
+    "Mailvorlagen auf konsistente Anrede und Grussformeln pruefen"
+  ]
+}

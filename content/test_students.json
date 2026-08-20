@@ -1,0 +1,38 @@
+{
+  "version": "2026-05-04",
+  "test_profiles": [
+    {
+      "vorname": "Anna",
+      "nachname": "Muster",
+      "class_id": "BBZB-MT-2026A",
+      "firmenname": "Print AG Sursee",
+      "standort": "Sursee",
+      "hauptmaschine_id": "heidelberg_xl75",
+      "brand_color_hex": "#14532d",
+      "mitarbeiter_count": 9,
+      "hourly_rate_chf": 145
+    },
+    {
+      "vorname": "Ben",
+      "nachname": "Berger",
+      "class_id": "BBZB-MT-2026A",
+      "firmenname": "Berger Druck GmbH",
+      "standort": "Luzern",
+      "hauptmaschine_id": "canon_v1000",
+      "brand_color_hex": "#1d4ed8",
+      "mitarbeiter_count": 6,
+      "hourly_rate_chf": 132
+    },
+    {
+      "vorname": "Carla",
+      "nachname": "Caspari",
+      "class_id": "BBZB-MT-2026A",
+      "firmenname": "Caspari & Partner",
+      "standort": "Zug",
+      "hauptmaschine_id": "hp_indigo_7900",
+      "brand_color_hex": "#7c3aed",
+      "mitarbeiter_count": 11,
+      "hourly_rate_chf": 158
+    }
+  ]
+}
