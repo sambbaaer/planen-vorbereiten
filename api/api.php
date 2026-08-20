@@ -29,6 +29,7 @@ try {
         'get-mails'             => action_get_mails($pdo, $data),
         'send-mail'             => action_send_mail($pdo, $data),
         'start-posten'          => action_start_posten($pdo, $data),
+        'save-pkr'              => action_save_pkr($pdo, $data),
         'escalate'              => action_escalate($pdo, $data),
         'teacher-view'          => action_teacher_view($pdo, $data),
 

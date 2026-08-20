@@ -89,6 +89,14 @@ function init_schema(PDO $pdo): void {
             -- Leer = sofort sichtbar (gilt auch für Altbestände).
             visible_at      TEXT    NOT NULL DEFAULT ''
         );
+        CREATE TABLE IF NOT EXISTS pkr (
+            id               INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_id       INTEGER NOT NULL UNIQUE REFERENCES students(id),
+            eingaben         TEXT    NOT NULL DEFAULT '{}',
+            stundensatz_db3  REAL    NOT NULL DEFAULT 0,
+            stundensatz_voll REAL    NOT NULL DEFAULT 0,
+            updated_at       TEXT    NOT NULL DEFAULT (datetime('now'))
+        );
         CREATE TABLE IF NOT EXISTS posten_status (
             id         INTEGER PRIMARY KEY AUTOINCREMENT,
             student_id INTEGER NOT NULL REFERENCES students(id),

@@ -44,6 +44,62 @@
       .mobile-block { display: flex !important; }
       .main-app     { display: none !important; }
     }
+
+    /* ── Platzkostenrechnung ─────────────────────────────────────────── */
+    .pkr-field {
+      display: grid;
+      grid-template-columns: 1fr 124px 52px;
+      gap: 10px;
+      align-items: center;
+      padding: 7px 0;
+      border-bottom: 1px dashed #e5e7eb;
+    }
+    .pkr-field:last-child { border-bottom: 0; }
+    .pkr-label { font-size: 13px; color: #374151; line-height: 1.3; }
+    .pkr-label small { display: block; font-size: 11px; color: #9ca3af; margin-top: 1px; }
+    .pkr-input {
+      width: 100%;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      border: 1px solid #d1d5db;
+      border-radius: 6px;
+      padding: 5px 8px;
+      font-size: 13px;
+      background: #fff;
+    }
+    .pkr-input:focus { outline: none; border-color: var(--brand, #1e3a8a); }
+    .pkr-input[readonly] { background: #f3f4f6; color: #6b7280; cursor: default; }
+    .pkr-unit { font-size: 11px; color: #9ca3af; }
+    .pkr-konst {
+      text-align: right;
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      color: #9ca3af;
+      padding-right: 9px;
+    }
+    .pkr-num { font-variant-numeric: tabular-nums; }
+    .pkr-stufe-bar { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
+    .pkr-stufe-bar span { display: block; height: 100%; background: var(--brand, #1e3a8a); opacity: .45; }
+    .pkr-stufe-bar.voll span { opacity: 1; }
+
+    /* ── Druckblatt ──────────────────────────────────────────────────── */
+    #pkr-print { display: none; }
+    @media print {
+      @page { size: A4 portrait; margin: 14mm 12mm; }
+      body > *:not(#pkr-print) { display: none !important; }
+      body { background: #fff !important; }
+      #pkr-print {
+        display: block !important;
+        font-size: 10.5pt;
+        color: #000;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      #pkr-print table { width: 100%; border-collapse: collapse; }
+      #pkr-print th, #pkr-print td { padding: 3px 6px; border-bottom: .5pt solid #bbb; }
+      #pkr-print thead th { border-bottom: 1pt solid #000; font-size: 8.5pt; text-transform: uppercase; letter-spacing: .05em; }
+      #pkr-print .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    }
   </style>
 </head>
 <body class="bg-slate-100 text-gray-900 antialiased" x-data="werkstatt" x-cloak>
@@ -449,6 +505,16 @@
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/>
       </svg>
       Neue Mail
+    </button>
+
+    <!-- Platzkostenrechnung -->
+    <button @click="pkrOeffnen()"
+            class="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded text-sm font-medium transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M9 7h6m-6 4h6m-6 4h2m-5 6h12a2 2 0 002-2V5a2 2 0 00-2-2H6a2 2 0 00-2 2v14a2 2 0 002 2z"/>
+      </svg>
+      Platzkostenrechnung
     </button>
 
     <!-- Posten wählen -->
@@ -881,6 +947,13 @@
                   <option :value="m.id" x-text="m.modell"></option>
                 </template>
               </select>
+
+              <!-- Stundenansatz: Weg in die PKR statt schätzen -->
+              <button x-show="f.key === 'hourly_rate' && editKey !== f.key"
+                      @click="pkrOeffnen()"
+                      class="mt-0.5 text-xs brand-text hover:underline">
+                In der Platzkostenrechnung herleiten →
+              </button>
             </div>
           </template>
         </div>
@@ -889,6 +962,443 @@
 
   </main>
 </div><!-- end inbox -->
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     PLATZKOSTENRECHNUNG (POSTEN 4)
+═══════════════════════════════════════════════════════════════════════════ -->
+<div x-show="view === 'pkr'"
+     class="main-app h-screen flex flex-col overflow-hidden"
+     :style="`--brand: ${student?.brand_color_hex || '#1e3a8a'}`">
+
+  <!-- ── KOPFBALKEN ──────────────────────────────────────────────────────── -->
+  <header class="brand-bg shrink-0 h-14 flex items-center gap-3 px-4 text-white shadow-md">
+    <div class="flex items-center gap-2.5 min-w-0">
+      <div class="w-9 h-9 rounded-lg overflow-hidden shrink-0 bg-white/20 flex items-center justify-center">
+        <img x-show="student?.logo_path" :src="student?.logo_path"
+             class="w-9 h-9 object-contain" alt="Logo" @error="$el.style.display='none'">
+        <span x-show="!student?.logo_path" class="text-xs font-bold text-white/80"
+              x-text="(student?.firmenname || 'WM').substring(0,2).toUpperCase()"></span>
+      </div>
+      <div class="min-w-0">
+        <div class="font-semibold text-sm leading-tight">Platzkostenrechnung</div>
+        <div class="text-[11px] text-white/70 leading-tight">Posten 4 – vereinfachte Schulversion</div>
+      </div>
+    </div>
+
+    <div class="flex-1"></div>
+
+    <span class="text-[11px] text-white/70 mr-1">
+      <span x-show="pkrSaving">Speichere…</span>
+      <span x-show="!pkrSaving && pkrSavedAt" x-text="'Gespeichert um ' + pkrSavedAt"></span>
+    </span>
+
+    <button @click="pkrCsvExport()"
+            class="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded text-sm font-medium transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+      </svg>
+      CSV
+    </button>
+
+    <button @click="pkrDrucken()"
+            class="flex items-center gap-1.5 bg-white/20 hover:bg-white/30 px-3 py-1.5 rounded text-sm font-medium transition">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+          d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+      </svg>
+      Drucken / PDF
+    </button>
+
+    <button @click="pkrSchliessen()"
+            class="flex items-center gap-1.5 bg-white/90 hover:bg-white text-gray-800 px-3.5 py-1.5 rounded text-sm font-bold transition shadow">
+      Zurück zum Postfach
+    </button>
+  </header>
+
+  <main class="flex-1 flex overflow-hidden">
+
+    <!-- ── LINKS: EINGABEN ─────────────────────────────────────────────── -->
+    <section class="flex-1 overflow-y-auto bg-slate-50 p-6">
+      <div class="max-w-3xl mx-auto space-y-4">
+
+        <!-- Maschine -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <div class="flex items-start gap-4">
+            <div class="flex-1 min-w-0">
+              <div class="text-xs font-bold text-gray-400 uppercase tracking-wide mb-1">Kostenstelle</div>
+              <div class="text-lg font-bold text-gray-900" x-text="pkrMaschine?.modell || 'Keine Hauptmaschine gewählt'"></div>
+              <div class="text-xs text-gray-500 mt-0.5">
+                <span x-show="pkrMaschine">
+                  Format <span x-text="pkrMaschine?.format_max_cm"></span> cm ·
+                  <span x-text="pkrMaschine?.stromverbrauch_kw"></span> kW ·
+                  empfohlen: <span x-text="pkrMaschine?.empfohlener_schichtbetrieb"></span>
+                </span>
+                <span x-show="!pkrMaschine" class="text-amber-600">
+                  Bitte zuerst unter «Mein Betrieb» eine Hauptmaschine wählen.
+                </span>
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs text-gray-400 uppercase tracking-wide">Fertigungsstunden</div>
+              <div class="text-2xl font-bold text-gray-900 pkr-num" x-text="pkrFr(pkrCalc.fh, 0)"></div>
+              <div class="text-xs text-gray-500">F’h pro Jahr</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Investition -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-1">Investition</h3>
+          <p class="text-xs text-gray-500 mb-3">Aus den Angaben des Maschinenvertreters – prüfen und bei Bedarf anpassen.</p>
+          <div class="pkr-field">
+            <div class="pkr-label">Kapitalinvestition<small>inkl. Installation und Schulung</small></div>
+            <input type="number" min="0" step="1000" class="pkr-input" x-model.number="pkr.invest" @input="pkrChanged()">
+            <span class="pkr-unit">CHF</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Abschreibungsdauer<small>folgt der Schichtwahl, überschreibbar</small></div>
+            <input type="number" min="1" max="20" step="1" class="pkr-input" x-model.number="pkr.nutzungsdauer" @input="pkrChanged()">
+            <span class="pkr-unit">Jahre</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Abschreibungssatz<small>100 % geteilt durch die Nutzungsdauer</small></div>
+            <div class="pkr-konst" x-text="pkrFr(pkrCalc.abschreibungssatz, 2)"></div>
+            <span class="pkr-unit">%</span>
+          </div>
+        </div>
+
+        <!-- Leistungsgrössen -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-1">Leistungsgrössen</h3>
+          <p class="text-xs text-gray-500 mb-3">Nur Fertigungsstunden gelten als produktive Zeit – durch sie werden alle Kosten geteilt.</p>
+
+          <div class="pkr-field">
+            <div class="pkr-label">Schichtbetrieb<small>Kapazität 2007 / 3736 / 5643 Std.</small></div>
+            <div class="col-span-2 flex gap-1.5">
+              <template x-for="n in [1,2,3]" :key="n">
+                <button @click="pkrSchichten(n)"
+                        class="flex-1 text-xs font-semibold py-1.5 rounded border transition"
+                        :class="pkr.schichten === n
+                          ? 'brand-btn text-white border-transparent'
+                          : 'bg-white text-gray-600 border-gray-300 hover:bg-gray-50'"
+                        x-text="n"></button>
+              </template>
+            </div>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Jahreskapazität<small>Vorgabe je nach Schichtzahl</small></div>
+            <div class="pkr-konst" x-text="pkrFr(pkrCalc.kapazitaet, 0)"></div>
+            <span class="pkr-unit">Std.</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Beschäftigungsgrad<small>85 % ohne Ferienablösung, 100 % nur mit</small></div>
+            <input type="number" min="1" max="100" step="1" class="pkr-input" x-model.number="pkr.beschaeftigungsgrad" @input="pkrChanged()">
+            <span class="pkr-unit">%</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Nutzungsgrad<small>80 % im Einschicht-, 85 % im Mehrschichtbetrieb</small></div>
+            <input type="number" min="1" max="100" step="1" class="pkr-input" x-model.number="pkr.nutzungsgrad" @input="pkrChanged()">
+            <span class="pkr-unit">%</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Gesamtstunden / Fertigungsstunden<small>G’h und F’h pro Jahr</small></div>
+            <div class="pkr-konst">
+              <span x-text="pkrFr(pkrCalc.gesamtstunden, 0)"></span> /
+              <span class="font-semibold text-gray-700" x-text="pkrFr(pkrCalc.fh, 0)"></span>
+            </div>
+            <span class="pkr-unit">Std.</span>
+          </div>
+        </div>
+
+        <!-- Personal -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-1">Personal</h3>
+          <p class="text-xs text-gray-500 mb-3">Richtwerte GAV Druckindustrie: Berufsarbeit CHF 5200–5800, Hilfskraft CHF 4000–4400 brutto.</p>
+          <div class="pkr-field">
+            <div class="pkr-label">Berufsarbeiter:innen – Anzahl</div>
+            <input type="number" min="0" max="10" step="1" class="pkr-input" x-model.number="pkr.ba_anzahl" @input="pkrChanged()">
+            <span class="pkr-unit">Pers.</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Berufsarbeiter:innen – Monatslohn brutto</div>
+            <input type="number" min="0" step="100" class="pkr-input" x-model.number="pkr.ba_lohn" @input="pkrChanged()">
+            <span class="pkr-unit">CHF</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Hilfskräfte – Anzahl<small>bei kleineren Maschinen evtl. ½ Stelle</small></div>
+            <input type="number" min="0" max="10" step="0.5" class="pkr-input" x-model.number="pkr.ha_anzahl" @input="pkrChanged()">
+            <span class="pkr-unit">Pers.</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Hilfskräfte – Monatslohn brutto</div>
+            <input type="number" min="0" step="100" class="pkr-input" x-model.number="pkr.ha_lohn" @input="pkrChanged()">
+            <span class="pkr-unit">CHF</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Fest hinterlegt<small>13 Monatslöhne · 10 % Führungskräfte · 21 % Sozialleistungen</small></div>
+            <div class="pkr-konst">13 · 10 % · 21 %</div>
+            <span class="pkr-unit"></span>
+          </div>
+          <div x-show="pkr.schichten > 1 && (Number(pkr.ba_anzahl) || 0) < pkr.schichten"
+               class="mt-3 text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+            Im <span x-text="pkr.schichten"></span>-Schichtbetrieb läuft die Maschine mit
+            <span x-text="pkr.schichten"></span> Besatzungen. Die Anzahl Personen entsprechend erhöhen –
+            sonst rechnen Sie mit Löhnen für eine Schicht und Stunden für
+            <span x-text="pkr.schichten"></span>.
+          </div>
+        </div>
+
+        <!-- Fremdleistungen -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-1">Fremdleistungen</h3>
+          <p class="text-xs text-gray-500 mb-3">Die Energiekosten rechnet die Maske aus der kW-Leistung Ihrer Maschine.</p>
+          <div class="pkr-field">
+            <div class="pkr-label">Hilfsmaterial je Fertigungsstunde<small>Richtwert CHF 3.–</small></div>
+            <input type="number" min="0" step="0.5" class="pkr-input" x-model.number="pkr.hilfsmaterial_fh" @input="pkrChanged()">
+            <span class="pkr-unit">CHF</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Stromtarif<small>Schweiz 2026: rund CHF 0.25–0.32 je kWh</small></div>
+            <input type="number" min="0" step="0.01" class="pkr-input" x-model.number="pkr.stromtarif" @input="pkrChanged()">
+            <span class="pkr-unit">CHF/kWh</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Energie je Fertigungsstunde<small><span x-text="pkrMaschine?.stromverbrauch_kw || 0"></span> kW × Stromtarif</small></div>
+            <div class="pkr-konst" x-text="pkrFr(pkrCalc.energieJeFh, 2)"></div>
+            <span class="pkr-unit">CHF</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Reparatur und Unterhalt pro Jahr<small>2–3 % des Anschaffungspreises</small></div>
+            <input type="number" min="0" step="0.1" class="pkr-input" x-model.number="pkr.reparatur_prozent" @input="pkrChanged()">
+            <span class="pkr-unit">%</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Sachversicherung<small>1 % bis CHF 500 000, darüber 0,75 %</small></div>
+            <div class="pkr-konst" x-text="pkrFr(pkrCalc.versicherungSatz, 2)"></div>
+            <span class="pkr-unit">%</span>
+          </div>
+        </div>
+
+        <!-- Raum und kalkulatorische Kosten -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-1">Raum und kalkulatorische Kosten</h3>
+          <p class="text-xs text-gray-500 mb-3">Raumbedarf inklusive Stellfläche für Paletten – im Dossier mit Faktor 1,5 gerechnet.</p>
+          <div class="pkr-field">
+            <div class="pkr-label">Raumbedarf<small>Richtwert aus den Maschinendaten</small></div>
+            <input type="number" min="0" step="1" class="pkr-input" x-model.number="pkr.raum_m2" @input="pkrChanged()">
+            <span class="pkr-unit">m²</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Miete inkl. Heizung<small>CHF 160.– je m² ist ein Durchschnittswert</small></div>
+            <input type="number" min="0" step="10" class="pkr-input" x-model.number="pkr.miete_m2" @input="pkrChanged()">
+            <span class="pkr-unit">CHF/m²</span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Fest hinterlegt<small>Verzinsung 6 % auf der halben Investition · Fertigungsrisiko 2 %</small></div>
+            <div class="pkr-konst">6 % · 2 %</div>
+            <span class="pkr-unit"></span>
+          </div>
+        </div>
+
+        <!-- Umlagen -->
+        <div class="bg-white rounded-xl border border-gray-200 p-5">
+          <h3 class="text-sm font-bold text-gray-900 mb-1">Umlagen, Risiko und Gewinn</h3>
+          <p class="text-xs text-gray-500 mb-3">Kaufmännisches Risiko rund 2–3 %, Gewinnzuschlag rund 10 % – im Dossierbeispiel zusammen 6,5 %.</p>
+          <div class="pkr-field">
+            <div class="pkr-label">Fest hinterlegt<small>allgemeine Abteilungskosten 2 % · Betrieb allgemein 10 %</small></div>
+            <div class="pkr-konst">2 % · 10 %</div>
+            <span class="pkr-unit"></span>
+          </div>
+          <div class="pkr-field">
+            <div class="pkr-label">Risiko- und Gewinnzuschlag<small>Aufschlag auf DB 3 für die Vollkosten</small></div>
+            <input type="number" min="0" step="0.5" class="pkr-input" x-model.number="pkr.risiko_gewinn" @input="pkrChanged()">
+            <span class="pkr-unit">%</span>
+          </div>
+        </div>
+
+        <p class="text-xs text-gray-400 pb-2">
+          Vereinfachte Platzkostenrechnung nach der Vorlage von Philippe Evard und Fritz Aebi (viscom), Dossier S. 28–30.
+          Ferienablösungen, Leasing und Abwandlungsquoten sind weggelassen.
+        </p>
+      </div>
+    </section>
+
+    <!-- ── RECHTS: ERGEBNIS ────────────────────────────────────────────── -->
+    <aside class="w-[400px] shrink-0 flex flex-col border-l border-gray-200 bg-white overflow-hidden">
+      <div class="px-4 py-2.5 border-b border-gray-100 bg-gray-50 shrink-0">
+        <span class="text-xs font-bold text-gray-500 uppercase tracking-wide">Ergebnis</span>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 space-y-5">
+
+        <!-- Positionen -->
+        <div>
+          <table class="w-full text-xs">
+            <thead>
+              <tr class="text-gray-400 uppercase tracking-wide text-[10px]">
+                <th class="text-left font-semibold pb-1.5">Position</th>
+                <th class="text-right font-semibold pb-1.5">pro Jahr</th>
+                <th class="text-right font-semibold pb-1.5">je F’h</th>
+              </tr>
+            </thead>
+            <tbody class="text-gray-700">
+              <template x-for="z in pkrZeilen" :key="z.label">
+                <tr :class="z.summe ? 'font-semibold text-gray-900' : ''">
+                  <td class="py-1 border-t border-gray-100" x-text="z.label"></td>
+                  <td class="py-1 border-t border-gray-100 text-right pkr-num" x-text="pkrFr(z.jahr, 0)"></td>
+                  <td class="py-1 border-t border-gray-100 text-right pkr-num" x-text="pkrFr(z.jeFh, 2)"></td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Stufen -->
+        <div>
+          <div class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2.5">Stundensätze</div>
+          <div class="space-y-2.5">
+            <template x-for="st in pkrStufen" :key="st.key">
+              <div>
+                <div class="flex items-baseline justify-between mb-1">
+                  <span class="text-xs font-semibold text-gray-800" x-text="st.label"></span>
+                  <span class="text-sm font-bold text-gray-900 pkr-num" x-text="pkrFr(st.wert, 2)"></span>
+                </div>
+                <div class="pkr-stufe-bar" :class="st.key === 'vollkosten' ? 'voll' : ''">
+                  <span :style="`width:${pkrAnteil(st.wert)}%`"></span>
+                </div>
+                <div class="text-[11px] text-gray-400 mt-0.5" x-text="st.desc"></div>
+              </div>
+            </template>
+          </div>
+        </div>
+
+        <!-- Übernehmen -->
+        <div class="border-t border-gray-100 pt-4">
+          <div class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Als Stundenansatz übernehmen</div>
+          <p class="text-[11px] text-gray-400 mb-2.5">
+            Schreibt den Wert in «Mein Betrieb» – damit rechnet Ihre Offerte in Posten 6.
+            Aktuell: CHF <span x-text="student?.hourly_rate"></span>.
+          </p>
+          <div class="flex gap-2">
+            <button @click="pkrUebernehmen(pkrCalc.db3)"
+                    class="flex-1 text-xs font-semibold py-2 rounded border border-gray-300 text-gray-700 hover:bg-gray-50 transition">
+              DB 3 · <span class="pkr-num" x-text="pkrFr(pkrCalc.db3, 2)"></span>
+            </button>
+            <button @click="pkrUebernehmen(pkrCalc.vollkosten)"
+                    class="flex-1 brand-btn text-white text-xs font-semibold py-2 rounded transition">
+              Vollkosten · <span class="pkr-num" x-text="pkrFr(pkrCalc.vollkosten, 2)"></span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Schichtvergleich -->
+        <div class="border-t border-gray-100 pt-4">
+          <div class="text-xs font-bold text-gray-500 uppercase tracking-wide mb-2">Schichtvergleich</div>
+          <div class="bg-slate-50 rounded-lg p-3">
+            <div class="flex items-baseline justify-between text-xs">
+              <span class="text-gray-600">
+                DB 3 bei <span class="font-semibold" x-text="pkrVergleich.schichten"></span>
+                <span x-text="pkrVergleich.schichten === 1 ? ' Schicht' : ' Schichten'"></span>
+              </span>
+              <span class="font-bold text-gray-900 pkr-num" x-text="pkrFr(pkrVergleich.calc.db3, 2)"></span>
+            </div>
+            <div class="text-[11px] mt-1.5 leading-snug"
+                 :class="pkrVergleich.diff < 0 ? 'text-emerald-600' : 'text-amber-600'">
+              <span x-text="pkrVergleich.diff < 0 ? 'Das sind ' : 'Das sind '"></span>
+              <span class="font-semibold" x-text="pkrFr(Math.abs(pkrVergleich.diff), 1) + ' %'"></span>
+              <span x-text="pkrVergleich.diff < 0 ? ' günstiger.' : ' teurer.'"></span>
+              <span class="text-gray-400">Gerechnet mit <span x-text="pkrVergleich.schichten"></span> Besatzungen:
+              die Löhne steigen mit, die Fixkosten verteilen sich auf mehr Fertigungsstunden.</span>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </main>
+</div><!-- end pkr -->
+
+
+<!-- ══════════════════════════════════════════════════════════════════════════
+     DRUCKBLATT PKR — nur im Druck sichtbar
+═══════════════════════════════════════════════════════════════════════════ -->
+<div id="pkr-print">
+  <div style="display:flex; align-items:flex-start; gap:12mm; border-bottom:1.5pt solid #000; padding-bottom:4mm; margin-bottom:6mm">
+    <img x-show="student?.logo_path" :src="student?.logo_path"
+         style="width:22mm; height:22mm; object-fit:contain" alt="">
+    <div style="flex:1">
+      <div style="font-size:8.5pt; letter-spacing:.08em; text-transform:uppercase; color:#555">
+        Platzkostenrechnung – vereinfachte Schulversion
+      </div>
+      <div style="font-size:15pt; font-weight:700; margin-top:1mm" x-text="student?.firmenname"></div>
+      <div style="font-size:10pt" x-text="student?.standort"></div>
+    </div>
+    <div style="text-align:right; font-size:9pt">
+      <div x-text="(student?.vorname || '') + ' ' + (student?.nachname || '')"></div>
+      <div x-text="new Date().toLocaleDateString('de-CH')"></div>
+    </div>
+  </div>
+
+  <table style="margin-bottom:6mm">
+    <tbody>
+      <tr><td style="width:45%">Anlage</td><td x-text="pkrMaschine?.modell || '—'"></td></tr>
+      <tr><td>Format</td><td><span x-text="pkrMaschine?.format_max_cm || '—'"></span> cm</td></tr>
+      <tr><td>Kapitalinvestition</td><td class="num" style="text-align:left">CHF <span x-text="pkrFr(pkr.invest, 0)"></span></td></tr>
+      <tr><td>Nutzungsdauer</td><td><span x-text="pkr.nutzungsdauer"></span> Jahre</td></tr>
+      <tr><td>Raumbedarf</td><td><span x-text="pkr.raum_m2"></span> m²</td></tr>
+      <tr><td>Personal</td><td>
+        <span x-text="pkr.ba_anzahl"></span> Berufsarbeit à CHF <span x-text="pkrFr(pkr.ba_lohn, 0)"></span>,
+        <span x-text="pkr.ha_anzahl"></span> Hilfskraft à CHF <span x-text="pkrFr(pkr.ha_lohn, 0)"></span>
+      </td></tr>
+      <tr><td>Schichtbetrieb</td><td><span x-text="pkr.schichten"></span> Schicht/en,
+        Kapazität <span x-text="pkrFr(pkrCalc.kapazitaet, 0)"></span> Std.</td></tr>
+      <tr><td>Beschäftigungsgrad / Nutzungsgrad</td><td>
+        <span x-text="pkr.beschaeftigungsgrad"></span> % / <span x-text="pkr.nutzungsgrad"></span> % →
+        <strong><span x-text="pkrFr(pkrCalc.fh, 0)"></span> Fertigungsstunden</strong>
+      </td></tr>
+    </tbody>
+  </table>
+
+  <table style="margin-bottom:6mm">
+    <thead>
+      <tr><th style="text-align:left">Position</th><th class="num">Vollkosten pro Jahr</th><th class="num">je F’h</th></tr>
+    </thead>
+    <tbody>
+      <template x-for="z in pkrZeilen" :key="'p-' + z.label">
+        <tr :style="z.summe ? 'font-weight:700' : ''">
+          <td x-text="z.label"></td>
+          <td class="num" x-text="pkrFr(z.jahr, 0)"></td>
+          <td class="num" x-text="pkrFr(z.jeFh, 2)"></td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+
+  <table>
+    <thead>
+      <tr><th style="text-align:left">Stundensatz</th><th class="num">CHF je F’h</th><th style="text-align:left">gedeckt sind</th></tr>
+    </thead>
+    <tbody>
+      <template x-for="st in pkrStufen" :key="'s-' + st.key">
+        <tr :style="st.key === 'vollkosten' ? 'font-weight:700' : ''">
+          <td x-text="st.label"></td>
+          <td class="num" x-text="pkrFr(st.wert, 2)"></td>
+          <td style="font-size:9pt" x-text="st.desc"></td>
+        </tr>
+      </template>
+    </tbody>
+  </table>
+
+  <p style="font-size:8pt; color:#555; margin-top:6mm; border-top:.5pt solid #bbb; padding-top:2mm">
+    Vereinfachte Platzkostenrechnung nach der Vorlage von Philippe Evard und Fritz Aebi (viscom),
+    Dossier «Planen und Vorbereiten der Arbeiten» S. 28–30. Fest hinterlegt: 13 Monatslöhne,
+    10 % Führungskräfte, 21 % Sozialleistungen, 6 % Verzinsung, 2 % Fertigungsrisiko,
+    2 % allgemeine Abteilungskosten, 10 % Betrieb allgemein.
+    Ferienablösungen, Leasing und Abwandlungsquoten sind weggelassen.
+  </p>
+</div>
 
 
 <!-- ══════════════════════════════════════════════════════════════════════════
@@ -923,6 +1433,11 @@
                     :disabled="loading"
                     class="brand-btn text-white text-xs px-2.5 py-1 rounded font-semibold disabled:opacity-50 transition">
               Starten
+            </button>
+            <button x-show="p.nr === 4"
+                    @click="showPostenModal = false; pkrOeffnen()"
+                    class="ml-1.5 text-xs px-2.5 py-1 rounded font-semibold border border-gray-300 text-gray-700 hover:bg-gray-50 transition">
+              PKR öffnen
             </button>
             <span x-show="postenAbgeschlossen(p.nr)" class="text-xs text-emerald-600 font-semibold">Erledigt</span>
             <span x-show="postenGestartet(p.nr) && !postenAbgeschlossen(p.nr)"
@@ -1085,6 +1600,25 @@
      ALPINE.JS KOMPONENTE
 ═══════════════════════════════════════════════════════════════════════════ -->
 <script>
+// Startwerte der Platzkostenrechnung — Richtwerte aus dem Dossier, alle überschreibbar
+const PKR_DEFAULT = {
+  schichten:           1,
+  beschaeftigungsgrad: 85,
+  nutzungsgrad:        80,
+  invest:              0,
+  nutzungsdauer:       8,
+  raum_m2:             35,
+  ba_anzahl:           1,
+  ba_lohn:             5500,
+  ha_anzahl:           0,
+  ha_lohn:             4200,
+  hilfsmaterial_fh:    3,
+  stromtarif:          0.28,
+  reparatur_prozent:   2.5,
+  miete_m2:            160,
+  risiko_gewinn:       6.5,
+};
+
 document.addEventListener('alpine:init', () => {
   Alpine.data('werkstatt', () => ({
 
@@ -1161,6 +1695,9 @@ document.addEventListener('alpine:init', () => {
     // ── Mein-Betrieb-Edit ────────────────────────────────────────────────
     editKey: '',
     editVal: '',
+
+    // ── PKR: gespeicherter Eingabesatz aus der Datenbank ─────────────────
+    pkrGespeichert: null,
 
     // ── Stammdaten ───────────────────────────────────────────────────────
     personas: [],
@@ -1298,6 +1835,7 @@ document.addEventListener('alpine:init', () => {
       this.threads         = r.threads || [];
       this.personaStatuses = r.persona_statuses || {};
       this.postenStatus    = r.posten_status || [];
+      this.pkrGespeichert  = r.pkr?.eingaben || null;
       if (r.student) {
         this.student = r.student;
         document.documentElement.style.setProperty('--brand', r.student.brand_color_hex || '#1e3a8a');
@@ -1461,6 +1999,10 @@ document.addEventListener('alpine:init', () => {
       if (key === 'brand_color_hex') {
         document.documentElement.style.setProperty('--brand', this.editVal);
       }
+      await this.speichereStammdaten();
+    },
+    async speichereStammdaten() {
+      if (!this.student) return;
       try {
         await this.api('setup', {
           token:            this.token,
@@ -1475,6 +2017,291 @@ document.addEventListener('alpine:init', () => {
     },
     maschineLabel(id) {
       return this.maschinen.find(m => m.id === id)?.modell || id || '—';
+    },
+
+
+    // ── Platzkostenrechnung ──────────────────────────────────────────────
+    PKR_KAPAZITAET: { 1: 2007, 2: 3736, 3: 5643 },
+
+    // Werte, welche die Lernenden nicht eintippen, aber sehen sollen
+    PKR_KONST: {
+      monatsloehne:     13,
+      fuehrungskraefte: 10,
+      sozialleistungen: 21,
+      verzinsung:        6,
+      fertigungsrisiko:  2,
+      umlage_abteilung:  2,
+      umlage_betrieb:   10,
+    },
+
+    pkr:        { ...PKR_DEFAULT },
+    pkrSavedAt: '',
+    pkrSaving:  false,
+    pkrTimer:   null,
+
+    get pkrMaschine() {
+      return this.maschinen.find(m => m.id === this.student?.hauptmaschine_id) || null;
+    },
+
+    /** Reine Rechenfunktion — nimmt einen Eingabesatz, gibt alle Positionen zurück. */
+    pkrBerechne(w) {
+      const K = this.PKR_KONST;
+      const n = v => { const x = parseFloat(v); return isFinite(x) ? x : 0; };
+      const kw = this.pkrMaschine?.stromverbrauch_kw || 0;
+
+      // Stunden werden wie im Dossier auf ganze Stunden gerundet
+      const kapazitaet    = this.PKR_KAPAZITAET[n(w.schichten)] || this.PKR_KAPAZITAET[1];
+      const gesamtstunden = Math.round(kapazitaet * n(w.beschaeftigungsgrad) / 100);
+      const fh            = Math.round(gesamtstunden * n(w.nutzungsgrad) / 100);
+      const je            = betrag => fh > 0 ? betrag / fh : 0;
+
+      const invest = n(w.invest);
+
+      // Personal
+      const lohn     = (n(w.ba_anzahl) * n(w.ba_lohn) + n(w.ha_anzahl) * n(w.ha_lohn)) * K.monatsloehne;
+      const fuehrung = lohn * K.fuehrungskraefte / 100;
+      const sozial   = (lohn + fuehrung) * K.sozialleistungen / 100;
+      const personal = lohn + fuehrung + sozial;
+
+      // Fremdleistungen
+      const energieJeFh      = kw * n(w.stromtarif);
+      const hilfsmaterial    = n(w.hilfsmaterial_fh) * fh;
+      const energie          = energieJeFh * fh;
+      const reparatur        = invest * n(w.reparatur_prozent) / 100;
+      const versicherungSatz = invest < 500000 ? 1 : 0.75;
+      const versicherung     = invest * versicherungSatz / 100;
+      const fremd            = hilfsmaterial + energie + reparatur + versicherung;
+
+      // Raum und kalkulatorische Kosten
+      const miete             = n(w.raum_m2) * n(w.miete_m2);
+      const abschreibungssatz = n(w.nutzungsdauer) > 0 ? 100 / n(w.nutzungsdauer) : 0;
+      const abschreibung      = invest * abschreibungssatz / 100;
+      const zins              = invest / 2 * K.verzinsung / 100;
+      const risiko            = (personal + fremd + miete + abschreibung + zins) * K.fertigungsrisiko / 100;
+      const raumKalk          = miete + abschreibung + zins + risiko;
+
+      // Umlagen
+      const stellengemein    = personal + fremd + raumKalk;
+      const umlageAbt        = stellengemein * K.umlage_abteilung / 100;
+      const umlageBetrieb    = stellengemein * K.umlage_betrieb / 100;
+      const fertigungsgemein = stellengemein + umlageAbt + umlageBetrieb;
+
+      // Stundensätze
+      const grenzkosten = je(personal + fremd);
+      const db1         = grenzkosten + je(miete);
+      const db2         = je(stellengemein);
+      const db3         = je(fertigungsgemein);
+      const vollkosten  = db3 * (1 + n(w.risiko_gewinn) / 100);
+
+      return {
+        kapazitaet, gesamtstunden, fh, je,
+        lohn, fuehrung, sozial, personal,
+        hilfsmaterial, energie, energieJeFh, reparatur, versicherung, versicherungSatz, fremd,
+        miete, abschreibungssatz, abschreibung, zins, risiko, raumKalk,
+        stellengemein, umlageAbt, umlageBetrieb, fertigungsgemein,
+        grenzkosten, db1, db2, db3, vollkosten,
+      };
+    },
+
+    get pkrCalc() { return this.pkrBerechne(this.pkr); },
+
+    get pkrZeilen() {
+      const c  = this.pkrCalc;
+      const je = c.je;
+      const z  = (label, jahr, summe = false) => ({ label, jahr, jeFh: je(jahr), summe });
+      return [
+        z('Löhne inkl. Führungskräfte',       c.lohn + c.fuehrung),
+        z('Sozialleistungen',                 c.sozial),
+        z('Personalkosten',                   c.personal, true),
+        z('Hilfsmaterial',                    c.hilfsmaterial),
+        z('Energie',                          c.energie),
+        z('Reparatur, Ersatz, Unterhalt',     c.reparatur),
+        z('Sachversicherung',                 c.versicherung),
+        z('Fremdleistungskosten',             c.fremd, true),
+        z('Miete inkl. Heizung',              c.miete),
+        z('Kalkulatorische Abschreibung',     c.abschreibung),
+        z('Kalkulatorische Verzinsung',       c.zins),
+        z('Kalkulatorisches Fertigungsrisiko', c.risiko),
+        z('Raum- und Kalkulationskosten',     c.raumKalk, true),
+        z('Total Stellengemeinkosten',        c.stellengemein, true),
+        z('Umlage allgemeine Abteilungskosten', c.umlageAbt),
+        z('Umlage Betrieb allgemein',         c.umlageBetrieb),
+        z('Total Fertigungsgemeinkosten',     c.fertigungsgemein, true),
+      ];
+    },
+
+    get pkrStufen() {
+      const c = this.pkrCalc;
+      return [
+        { key: 'grenzkosten', label: 'Grenzkosten', wert: c.grenzkosten, desc: 'Personalkosten und Fremdleistungen' },
+        { key: 'db1',         label: 'DB 1',        wert: c.db1,         desc: 'zusätzlich die Miete' },
+        { key: 'db2',         label: 'DB 2',        wert: c.db2,         desc: 'zusätzlich Abschreibung, Zins und Risiko' },
+        { key: 'db3',         label: 'DB 3',        wert: c.db3,         desc: 'alle fixen und variablen Kosten, kein Gewinn' },
+        { key: 'vollkosten',  label: 'Vollkosten',  wert: c.vollkosten,  desc: 'inklusive Risiko und Gewinn' },
+      ];
+    },
+
+    /**
+     * Gleiche Rechnung mit der anderen Schichtzahl — der Vergleich aus Aufgabe 45.
+     * Die Besatzung wird mitskaliert: zwei Schichten brauchen zwei Mannschaften.
+     */
+    get pkrVergleich() {
+      const jetzt = Number(this.pkr.schichten) || 1;
+      const alt   = jetzt === 1 ? 2 : 1;
+      const m     = this.pkrMaschine;
+      const f     = alt / jetzt;
+      const calc = this.pkrBerechne({
+        ...this.pkr,
+        schichten:     alt,
+        ba_anzahl:     (parseFloat(this.pkr.ba_anzahl) || 0) * f,
+        ha_anzahl:     (parseFloat(this.pkr.ha_anzahl) || 0) * f,
+        nutzungsgrad:  alt === 1 ? 80 : 85,
+        nutzungsdauer: m
+          ? (alt === 1 ? m.abschreibung_1_schicht_jahre : m.abschreibung_2_schicht_jahre)
+          : this.pkr.nutzungsdauer,
+      });
+      const db3 = this.pkrCalc.db3;
+      return { schichten: alt, calc, diff: db3 > 0 ? (calc.db3 - db3) / db3 * 100 : 0 };
+    },
+
+    pkrAnteil(wert) {
+      const max = this.pkrCalc.vollkosten;
+      if (!(max > 0)) return 0;
+      return Math.max(0, Math.min(100, wert / max * 100));
+    },
+
+    pkrFr(v, dec = 2) {
+      if (!isFinite(v)) return '—';
+      return new Intl.NumberFormat('de-CH', {
+        minimumFractionDigits: dec, maximumFractionDigits: dec,
+      }).format(v);
+    },
+
+    // ── Maske öffnen, schliessen, speichern ──────────────────────────────
+    pkrOeffnen() {
+      const gespeichert = this.pkrGespeichert;
+      if (gespeichert && Object.keys(gespeichert).length) {
+        this.pkr = { ...PKR_DEFAULT, ...gespeichert };
+      } else {
+        this.pkr = { ...PKR_DEFAULT };
+        const m = this.pkrMaschine;
+        if (m) {
+          this.pkr.invest  = m.anschaffungspreis_chf || 0;
+          this.pkr.raum_m2 = m.raumbedarf_m2 || PKR_DEFAULT.raum_m2;
+          this.pkrSchichten(String(m.empfohlener_schichtbetrieb || '').startsWith('2') ? 2 : 1);
+        }
+      }
+      this.showPostenModal = false;
+      this.view = 'pkr';
+    },
+
+    pkrSchliessen() {
+      clearTimeout(this.pkrTimer);
+      this.pkrSpeichern();
+      this.view = 'inbox';
+    },
+
+    /** Schichtzahl steuert Abschreibungsdauer und Nutzungsgrad mit. */
+    pkrSchichten(nr) {
+      const m = this.pkrMaschine;
+      this.pkr.schichten    = nr;
+      this.pkr.nutzungsgrad = nr === 1 ? 80 : 85;
+      if (m) {
+        this.pkr.nutzungsdauer = nr === 1
+          ? (m.abschreibung_1_schicht_jahre || PKR_DEFAULT.nutzungsdauer)
+          : (m.abschreibung_2_schicht_jahre || PKR_DEFAULT.nutzungsdauer);
+      }
+      this.pkrChanged();
+    },
+
+    pkrChanged() {
+      clearTimeout(this.pkrTimer);
+      this.pkrTimer = setTimeout(() => this.pkrSpeichern(), 900);
+    },
+
+    async pkrSpeichern() {
+      if (!this.token) return;
+      this.pkrSaving = true;
+      try {
+        const c = this.pkrCalc;
+        await this.api('save-pkr', {
+          token:            this.token,
+          eingaben:         JSON.parse(JSON.stringify(this.pkr)),
+          stundensatz_db3:  c.db3,
+          stundensatz_voll: c.vollkosten,
+        });
+        this.pkrGespeichert = { ...this.pkr };
+        this.pkrSavedAt = new Date().toLocaleTimeString('de-CH', { hour: '2-digit', minute: '2-digit' });
+      } catch(e) { console.warn('PKR speichern fehlgeschlagen:', e.message); }
+      finally { this.pkrSaving = false; }
+    },
+
+    async pkrUebernehmen(wert) {
+      if (!this.student || !isFinite(wert)) return;
+      this.student.hourly_rate = Math.round(wert);
+      await this.speichereStammdaten();
+    },
+
+    // ── Export ───────────────────────────────────────────────────────────
+    pkrDrucken() {
+      clearTimeout(this.pkrTimer);
+      this.pkrSpeichern();
+      window.print();
+    },
+
+    /** CSV mit Semikolon und BOM — so öffnet Excel die Datei ohne Import-Assistent. */
+    pkrCsvExport() {
+      const c = this.pkrCalc, p = this.pkr, m = this.pkrMaschine;
+      const f = (v, dec = 2) => isFinite(v) ? v.toFixed(dec) : '';
+
+      const rows = [
+        ['Platzkostenrechnung (vereinfachte Schulversion)'],
+        ['Firma',              this.student?.firmenname || ''],
+        ['Standort',           this.student?.standort || ''],
+        ['Lernende:r',         `${this.student?.vorname || ''} ${this.student?.nachname || ''}`.trim()],
+        ['Datum',              new Date().toLocaleDateString('de-CH')],
+        [],
+        ['Grundlagen'],
+        ['Anlage',              m?.modell || ''],
+        ['Format (cm)',         m?.format_max_cm || ''],
+        ['Kapitalinvestition',  f(p.invest, 0)],
+        ['Nutzungsdauer (Jahre)', f(p.nutzungsdauer, 0)],
+        ['Raumbedarf (m²)',     f(p.raum_m2, 0)],
+        ['Schichten',           f(p.schichten, 0)],
+        ['Jahreskapazität (Std.)', f(c.kapazitaet, 0)],
+        ['Beschäftigungsgrad (%)', f(p.beschaeftigungsgrad, 0)],
+        ['Nutzungsgrad (%)',    f(p.nutzungsgrad, 0)],
+        ['Gesamtstunden (G’h)', f(c.gesamtstunden, 0)],
+        ['Fertigungsstunden (F’h)', f(c.fh, 0)],
+        ['Berufsarbeit Anzahl / Monatslohn', f(p.ba_anzahl, 1), f(p.ba_lohn, 0)],
+        ['Hilfskraft Anzahl / Monatslohn',   f(p.ha_anzahl, 1), f(p.ha_lohn, 0)],
+        [],
+        ['Position', 'Vollkosten pro Jahr', 'Vollkosten je F’h'],
+        ...this.pkrZeilen.map(z => [z.label, f(z.jahr, 2), f(z.jeFh, 2)]),
+        [],
+        ['Stundensatz', 'CHF je F’h', 'gedeckt sind'],
+        ...this.pkrStufen.map(s => [s.label, f(s.wert, 2), s.desc]),
+        [],
+        ['Fest hinterlegt', '13 Monatslöhne; 10 % Führungskräfte; 21 % Sozialleistungen; ' +
+                            '6 % Verzinsung; 2 % Fertigungsrisiko; 2 % Abteilungskosten; 10 % Betrieb allgemein'],
+        ['Weggelassen',     'Ferienablösungen; Leasing; Abwandlungsquoten'],
+      ];
+
+      const zelle = v => {
+        const t = String(v ?? '');
+        return /[";\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+      };
+      const csv = rows.map(r => r.map(zelle).join(';')).join('\r\n');
+
+      const name = (this.student?.firmenname || 'Firma').replace(/[^\wÄÖÜäöüß-]+/g, '_');
+      const url  = URL.createObjectURL(new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' }));
+      const a    = document.createElement('a');
+      a.href = url;
+      a.download = `PKR_${name}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     },
 
     // ── Computed ─────────────────────────────────────────────────────────
